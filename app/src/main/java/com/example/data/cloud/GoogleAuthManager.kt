@@ -1,5 +1,6 @@
 package com.example.data.cloud
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
@@ -11,7 +12,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -45,13 +45,24 @@ object GoogleAuthManager {
 
     private const val TAG = "Auth"
 
+    @SuppressLint("DiscouragedApi")
+    private fun resolveWebClientId(context: Context): String? {
+        val resId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+        if (resId == 0) return null
+        return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     suspend fun attemptAutoSignIn(context: Context): GoogleAuthResult {
-        val existing = Firebase.auth.currentUser
+        val existing = runCatching { Firebase.auth.currentUser }.getOrNull()
         if (existing != null) return GoogleAuthResult.Success(existing)
 
         val activity = context.findActivity() ?: return GoogleAuthResult.NoSavedAccount
+        val serverClientId = resolveWebClientId(activity) ?: return GoogleAuthResult.NoSavedAccount
         val credentialManager = CredentialManager.create(activity)
-        val serverClientId = activity.getString(R.string.default_web_client_id)
 
         return try {
             val googleIdOption = GetGoogleIdOption.Builder()
@@ -87,8 +98,11 @@ object GoogleAuthManager {
         val activity = context.findActivity()
             ?: return GoogleAuthResult.Error("تعذر الوصول إلى واجهة النشاط لإتمام تسجيل الدخول")
 
+        val serverClientId = resolveWebClientId(activity)
+            ?: return GoogleAuthResult.Error(
+                "ملف إعدادات Firebase السحابي (google-services.json) غير مرفق في هذه النسخة. يمكنك تسجيل الدخول عبر البريد أو الهاتف أو كضيف، أو إضافة سر GOOGLE_SERVICES_JSON في GitHub."
+            )
         val credentialManager = CredentialManager.create(activity)
-        val serverClientId = activity.getString(R.string.default_web_client_id)
 
         return try {
             val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(serverClientId)

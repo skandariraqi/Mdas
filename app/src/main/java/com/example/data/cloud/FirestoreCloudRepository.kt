@@ -47,17 +47,17 @@ data class CloudSyncStatus(
 class FirestoreCloudRepository(context: Context) {
 
     private val databaseId: String = context.getString(R.string.firestore_database_id)
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(databaseId)
+    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance(databaseId) }
 
     private val _syncStatus = MutableStateFlow(CloudSyncStatus())
     val syncStatus: StateFlow<CloudSyncStatus> = _syncStatus.asStateFlow()
 
     fun requireUserId(): String {
-        return Firebase.auth.currentUser?.uid
+        return runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
             ?: throw IllegalStateException("يتطلب هذا الإجراء تسجيل الدخول بحساب Google أولاً")
     }
 
-    fun currentUserOrNull(): FirebaseUser? = Firebase.auth.currentUser
+    fun currentUserOrNull(): FirebaseUser? = runCatching { Firebase.auth.currentUser }.getOrNull()
 
     fun resetSyncStatus() {
         _syncStatus.value = CloudSyncStatus()

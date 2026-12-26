@@ -196,16 +196,17 @@ private fun LiqaaAppRoot(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var firebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val firebaseAuth = remember { runCatching { Firebase.auth }.getOrNull() }
+    var firebaseUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
     var localSessionActive by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(firebaseAuth) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             firebaseUser = auth.currentUser
         }
-        Firebase.auth.addAuthStateListener(listener)
+        firebaseAuth?.addAuthStateListener(listener)
         onDispose {
-            Firebase.auth.removeAuthStateListener(listener)
+            firebaseAuth?.removeAuthStateListener(listener)
         }
     }
 
