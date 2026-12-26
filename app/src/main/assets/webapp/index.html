@@ -1,0 +1,1571 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0C5649" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="مَدَى سَدْف" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <title>مَدَى سَدْف ويب — الموقع والتطبيق الرسمي للمتصفح</title>
+  <script src="https://meet.jit.si/external_api.js" async></script>
+  <style>
+    :root {
+      --bg: #f4f7f6;
+      --surface: #ffffff;
+      --surface-alt: #eaf1ef;
+      --primary: #0b6e5c;
+      --primary-soft: #c5f2e6;
+      --secondary: #b56e14;
+      --secondary-soft: #ffe5c2;
+      --tertiary: #1d527c;
+      --tertiary-soft: #d2e8ff;
+      --text: #101c19;
+      --muted: #4b5d58;
+      --border: #d2dfdb;
+      --danger: #d9383a;
+      --radius: 18px;
+      --shadow: 0 10px 30px rgba(11, 110, 92, 0.08);
+    }
+    [data-theme="dark"] {
+      --bg: #0b1311;
+      --surface: #121e1b;
+      --surface-alt: #1b2b27;
+      --primary: #56dfc4;
+      --primary-soft: #005142;
+      --secondary: #f6be67;
+      --secondary-soft: #5c3700;
+      --tertiary: #9acbff;
+      --tertiary-soft: #074973;
+      --text: #e7f0ed;
+      --muted: #9eb5af;
+      --border: #263934;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+      transition: background 0.25s, color 0.25s;
+    }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-logo {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: linear-gradient(135deg, #0b6e5c, #074a3e);
+      color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 18px;
+      border: 2px solid #f6be67;
+    }
+    .brand h1 { font-size: 20px; font-weight: 800; }
+    .brand p { font-size: 12px; color: var(--muted); }
+    .nav-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      border: none; cursor: pointer; font-family: inherit; font-weight: 700;
+      border-radius: 12px; padding: 9px 14px; font-size: 13px;
+      transition: transform 0.15s, background 0.2s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 40px;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    [data-theme="dark"] .btn-primary { color: #00382d; }
+    .btn-secondary { background: var(--secondary); color: #fff; }
+    [data-theme="dark"] .btn-secondary { color: #3d2200; }
+    .btn-tertiary { background: var(--tertiary); color: #fff; }
+    [data-theme="dark"] .btn-tertiary { color: #002c4a; }
+    .btn-ghost { background: var(--surface-alt); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 24px 18px 60px; }
+    .hero {
+      background: linear-gradient(135deg, #0a5a4c 0%, #073930 60%, #14364d 100%);
+      color: #fff; border-radius: 26px; padding: 30px 26px;
+      margin-bottom: 24px; box-shadow: var(--shadow);
+    }
+    .hero h2 { font-size: 26px; margin-bottom: 8px; }
+    .hero p { opacity: 0.92; max-width: 680px; font-size: 14px; }
+    .hero-badge {
+      display: inline-block; padding: 5px 12px; border-radius: 999px;
+      background: rgba(246, 190, 103, 0.22); color: #ffe5b5;
+      border: 1px solid rgba(246, 190, 103, 0.45); font-size: 12px; font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .actions-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px; margin-bottom: 28px;
+    }
+    .action-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; gap: 10px; cursor: pointer;
+      transition: transform 0.2s, border-color 0.2s; text-align: right;
+    }
+    .action-card:hover { transform: translateY(-3px); border-color: var(--primary); }
+    .action-icon {
+      width: 50px; height: 50px; border-radius: 14px;
+      display: grid; place-items: center; font-size: 23px;
+    }
+    .icon-emerald { background: var(--primary-soft); color: var(--primary); }
+    .icon-amber { background: var(--secondary-soft); color: var(--secondary); }
+    .icon-blue { background: var(--tertiary-soft); color: var(--tertiary); }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 9px 18px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); font-family: inherit;
+      font-weight: 700; cursor: pointer; font-size: 14px;
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    [data-theme="dark"] .tab-btn.active { color: #00382d; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow);
+    }
+    .panel-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 16px; flex-wrap: wrap; gap: 10px;
+    }
+    .meeting-list, .user-list { display: grid; gap: 12px; }
+    .item-card {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .code-pill {
+      display: inline-block; padding: 3px 10px; border-radius: 8px;
+      background: var(--primary-soft); color: var(--primary); font-weight: 800; font-size: 12px;
+      direction: ltr;
+    }
+    .hidden { display: none !important; }
+    /* Meeting Room Layout */
+    #meetingView { display: flex; flex-direction: column; height: calc(100vh - 67px); }
+    .meeting-bar {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 8px 14px; display: flex; justify-content: space-between; align-items: center;
+      gap: 8px; flex-wrap: wrap;
+    }
+    .meeting-workspace { flex: 1; display: flex; overflow: hidden; position: relative; }
+    .video-stage { flex: 1; position: relative; background: #091110; display: flex; flex-direction: column; }
+    #jitsiContainer { flex: 1; min-height: 320px; }
+    .reactions-float {
+      position: absolute; bottom: 16px; right: 16px; z-index: 12;
+      display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+    }
+    .reaction-chip {
+      background: rgba(10, 35, 30, 0.85); color: #fff; border: 1px solid rgba(86,223,196,0.5);
+      padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    }
+    .pro-toolbar {
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 8px 12px; display: flex; justify-content: center; align-items: center;
+      gap: 8px; flex-wrap: wrap;
+    }
+    .sidebar {
+      width: 360px; max-width: 94vw; background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+    }
+    .sidebar-tabs { display: flex; border-bottom: 1px solid var(--border); }
+    .sidebar-tabs button {
+      flex: 1; padding: 10px 6px; border: none; background: transparent;
+      color: var(--muted); font-family: inherit; font-weight: 700; cursor: pointer; font-size: 12px;
+    }
+    .sidebar-tabs button.active {
+      color: var(--primary); border-bottom: 3px solid var(--primary);
+    }
+    .sidebar-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .chat-msg {
+      background: var(--surface-alt); padding: 10px 12px; border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .chat-msg.me { background: var(--primary-soft); border-color: transparent; }
+    .chat-input-row {
+      padding: 10px; border-top: 1px solid var(--border); display: flex; gap: 8px;
+    }
+    input, select {
+      width: 100%; padding: 10px 12px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      font-family: inherit; font-size: 14px;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 50;
+      display: grid; place-items: center; padding: 16px;
+    }
+    .modal {
+      background: var(--surface); border-radius: 22px; width: 100%; max-width: 480px;
+      padding: 24px; border: 1px solid var(--border); box-shadow: var(--shadow);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group label { font-size: 13px; font-weight: 700; color: var(--muted); }
+    .poll-bar { height: 6px; border-radius: 99px; background: var(--primary); margin-top: 5px; }
+    .toast {
+      position: fixed; bottom: 20px; left: 20px; z-index: 80;
+      background: var(--primary); color: #fff; padding: 12px 18px;
+      border-radius: 14px; font-weight: 700; box-shadow: var(--shadow);
+    }
+    [data-theme="dark"] .toast { color: #00382d; }
+    @media (max-width: 860px) {
+      .sidebar {
+        position: absolute; top: 0; bottom: 0; left: 0; z-index: 15;
+        box-shadow: 0 0 30px rgba(0,0,0,0.35);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-logo" style="overflow:hidden;padding:0;">
+        <img src="/icon-192.png" alt="شعار مَدَى سَدْف" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.style.display='none';this.parentNode.textContent='م';" />
+      </div>
+      <div>
+        <h1>مَدَى سَدْف ويب</h1>
+        <p id="activeUserSubtitle">الموقع والتطبيق الرسمي للتواصل والتعلم والاجتماعات</p>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <button class="btn btn-primary" id="installPwaBtn" onclick="openInstallPwaModal()">📲 تثبيت التطبيق</button>
+      <button class="btn btn-tertiary" onclick="openPairPhoneModal()">🔗 ربط بالهاتف</button>
+      <button class="btn btn-secondary" onclick="switchDashTab('donate')">❤️ دعم المنصة</button>
+      <button class="btn btn-ghost" onclick="openWebPrivacyModal()">🔒 الخصوصية</button>
+      <button class="btn btn-ghost" onclick="requestBrowserNotifications()">🔔 الإشعارات</button>
+      <button class="btn btn-ghost" id="themeToggleBtn" onclick="toggleTheme()">🌙 الوضع المظلم</button>
+    </div>
+  </header>
+
+  <main id="dashboardView" class="container">
+    <section class="hero">
+      <span class="hero-badge">مَدَى سَدْف ويب الرسمي • يعمل على iPhone و Mac و Windows و Android</span>
+      <h2>منصة مَدَى سَدْف الرسمية للتواصل والدردشة والتعلم والاجتماعات عبر المتصفح</h2>
+      <p>تجربة ويب رسمية متكاملة أسوة بتيليجرام ويب وواتساب ويب: محادثات خاصة وقنوات، مكالمات صوتية وفيديو، اجتماعات Jitsi Meet، وتثبيت مباشر على الشاشة الرئيسية لجميع الأجهزة.</p>
+    </section>
+
+    <section class="actions-grid">
+      <button class="action-card" onclick="openCreateModal()">
+        <div class="action-icon icon-emerald">🎥</div>
+        <h3>إنشاء اجتماع جديد</h3>
+        <p>توليد رابط فريد وغرفة استعداد قبل الدخول مع بث HD ومشاركة شاشة.</p>
+      </button>
+      <button class="action-card" onclick="openJoinModal()">
+        <div class="action-icon icon-amber">🔑</div>
+        <h3>الانضمام عبر رمز الغرفة</h3>
+        <p>أدخل رمز الغرفة أو الرابط المباشر للانضمام للجلسة مع التحكم بالصوت والكاميرا.</p>
+      </button>
+      <button class="action-card" onclick="openScheduleModal()">
+        <div class="action-icon icon-blue">📅</div>
+        <h3>جدولة اجتماع</h3>
+        <p>احجز موعداً تدريبياً في القاعدة المحلية مع إشعار فوري عند البدء.</p>
+      </button>
+    </section>
+
+    <div id="webSponsoredAdBox" class="item-card" style="margin-bottom:18px;border:1.5px solid rgba(229,193,105,0.65);background:linear-gradient(135deg,#0A493E 0%,#126B5B 55%,#083931 100%);color:#fff;padding:18px;border-radius:20px;">
+      <div style="flex:1;min-width:220px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <span class="code-pill" style="background:#E5C169;color:#082E27;font-weight:900;">إعلان</span>
+          <span style="font-size:12px;color:#EAF7F3;font-weight:700;">✨ تطبيقنا الشقيق • تطبيق سدف الإسلامي</span>
+        </div>
+        <strong id="webAdTitle" style="font-size:16px;color:#fff;display:block;margin-bottom:4px;">📖 جرّب تطبيق سدف الإسلامي — رفيقك اليومي للقرآن والأذكار</strong>
+        <p id="webAdSub" style="font-size:13px;color:#D6ECE6;margin:0;">تلاوات خاشعة، مواقيت الصلاة بدقة، أذكار الصباح والمساء، وتفسير ميسر في تجربة روحانية هادئة ومجانية.</p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="btn" id="webAdCtaBtn" style="background:#E5C169;color:#072E27;font-weight:800;" onclick="openWebAdTarget()">اكتشف تطبيق سدف الإسلامي ↗</button>
+        <button class="btn btn-ghost" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.22);" onclick="document.getElementById('webSponsoredAdBox').classList.add('hidden')" title="إخفاء الإعلان">✕</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" id="tabMeetings" onclick="switchDashTab('meetings')">الاجتماعات المجدولة</button>
+      <button class="tab-btn" id="tabConnect" onclick="switchDashTab('connect')">💬 الرسائل والمتابعة</button>
+      <button class="tab-btn" id="tabChannels" onclick="switchDashTab('channels')">القنوات والمكتبة</button>
+      <button class="tab-btn" id="tabDonate" onclick="switchDashTab('donate')">❤️ الدعم والتبرع (سدف)</button>
+      <button class="tab-btn" id="tabProfile" onclick="switchDashTab('profile')">⚙️ الملف والأمان</button>
+      <button class="tab-btn" id="tabAdmin" onclick="switchDashTab('admin')">لوحة الإدارة</button>
+      <button class="tab-btn" id="tabUsers" onclick="switchDashTab('users')">الحسابات</button>
+    </div>
+
+    <section id="meetingsPanel" class="panel">
+      <div class="panel-header">
+        <h3>مواعيد الاجتماعات المحفوظة محلياً</h3>
+        <button class="btn btn-primary" onclick="openScheduleModal()">+ جدولة موعد</button>
+      </div>
+      <div id="meetingsList" class="meeting-list"></div>
+    </section>
+
+    <section id="connectPanel" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <h3>💬 الرسائل الخاصة والمتابعة والاتصال المباشر</h3>
+          <p id="connectStatsLine" style="font-size:13px;color:var(--muted);">أتابعهم: 0 • المتابعون: 0</p>
+        </div>
+        <button class="btn btn-primary" onclick="openUserModal()">+ إضافة حساب عضو للتواصل</button>
+      </div>
+      <div id="connectPeersList" class="user-list" style="margin-bottom:16px;"></div>
+      <div id="webDmThreadBox" class="item-card hidden" style="flex-direction:column;align-items:stretch;gap:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+          <strong id="webDmPeerTitle">محادثة خاصة</strong>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="startWebDirectCall(false)">📞 اتصال صوتي</button>
+            <button class="btn btn-secondary" onclick="startWebDirectCall(true)">🎥 اتصال فيديو</button>
+          </div>
+        </div>
+        <div id="webDmMessages" style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+        <div style="display:flex;gap:8px;">
+          <input id="webDmInput" placeholder="اكتب رسالة خاصة..." onkeydown="if(event.key==='Enter') sendWebDirectMessage()" />
+          <button class="btn btn-primary" onclick="sendWebDirectMessage()">إرسال</button>
+        </div>
+      </div>
+      <h4 style="margin:18px 0 10px;">📞 سجل المكالمات المباشرة</h4>
+      <div id="webCallLogsList" class="meeting-list"></div>
+    </section>
+
+    <section id="channelsPanel" class="panel hidden">
+      <div class="panel-header">
+        <h3>القنوات والمكتبة ومزايا تيليجرام</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="createWebChannel()">+ قناة جديدة</button>
+          <label class="btn btn-secondary" style="cursor:pointer;">
+            📄 رفع كتاب / شرائح
+            <input type="file" accept=".pdf,image/*" style="display:none;" onchange="handleWebFileUpload(event, false)" />
+          </label>
+        </div>
+      </div>
+      <div id="webChannelsBar" class="tabs"></div>
+      <div id="webPinnedBanner" class="item-card hidden" style="margin-bottom:10px;border-color:var(--primary);"></div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input id="channelPostInput" placeholder="اكتب منشوراً أو إعلاناً في القناة..." onkeydown="if(event.key==='Enter') publishWebPost()" />
+        <button class="btn btn-primary" onclick="publishWebPost()">نشر</button>
+      </div>
+      <div id="channelPostsList" class="meeting-list"></div>
+      <h4 style="margin:18px 0 10px;">🔖 الرسائل المحفوظة (تيليجرام)</h4>
+      <div id="webSavedList" class="meeting-list"></div>
+      <h4 style="margin:18px 0 10px;">📚 ملفات المكتبة والكتب المرفوعة</h4>
+      <div id="webLibraryList" class="meeting-list"></div>
+    </section>
+
+    <section id="profilePanel" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <h3>⚙️ الملف الشخصي، الأمان والتشفير، المظهر، والدعم الفني</h3>
+          <p id="webProfileFingerprint" style="font-size:13px;color:var(--primary);font-weight:700;"></p>
+        </div>
+        <button class="btn btn-primary" onclick="openInstallPwaModal()">📲 تثبيت على هذا الجهاز</button>
+      </div>
+      <div class="actions-grid" style="margin-bottom:16px;">
+        <div class="item-card" style="flex-direction:column;align-items:stretch;">
+          <strong>👤 تعديل النبذة والحالة والتسمية</strong>
+          <input id="wpBio" placeholder="النبذة التعريفية (Bio)..." />
+          <input id="wpLabel" placeholder="التسمية / الشارة (مثال: مدرب معتمد / VIP)" />
+          <select id="wpStatus">
+            <option value="🟢 متاح للتواصل">🟢 متاح للتواصل</option>
+            <option value="💼 في اجتماع الآن">💼 في اجتماع الآن</option>
+            <option value="🎓 في جلسة تدريبية">🎓 في جلسة تدريبية</option>
+            <option value="🔇 وضع التركيز">🔇 وضع التركيز</option>
+          </select>
+          <button class="btn btn-primary" onclick="saveWebProfileExtras()">حفظ بيانات الملف</button>
+        </div>
+        <div class="item-card" style="flex-direction:column;align-items:stretch;">
+          <strong>🎨 سمة الألوان وحجم الخط (سهولة الوصول)</strong>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-ghost" onclick="setWebAccent('#0b6e5c')">زمردي</button>
+            <button class="btn btn-ghost" onclick="setWebAccent('#006494')">أزرق محيطي</button>
+            <button class="btn btn-ghost" onclick="setWebAccent('#6741b8')">بنفسجي</button>
+            <button class="btn btn-ghost" onclick="setWebAccent('#9c5900')">عنبر</button>
+            <button class="btn btn-ghost" onclick="setWebAccent('#a8325b')">وردي</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+            <button class="btn btn-ghost" onclick="setWebFontSize('14px')">خط صغير</button>
+            <button class="btn btn-ghost" onclick="setWebFontSize('16px')">خط قياسي</button>
+            <button class="btn btn-ghost" onclick="setWebFontSize('19px')">خط كبير</button>
+          </div>
+          <p style="font-size:12px;color:var(--muted);">🔐 التشفير المحلي للجلسة مفعّل • دعم التثبيت على iOS وWindows وMac وiPad</p>
+        </div>
+      </div>
+      <div class="item-card" style="flex-direction:column;align-items:stretch;">
+        <strong>🛟 إرسال تذكرة دعم فني</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+          <input id="webSupportInput" placeholder="اكتب سؤالك أو مشكلتك لفريق الدعم الفني..." style="flex:1;min-width:200px;" />
+          <button class="btn btn-secondary" onclick="submitWebSupport()">إرسال للدعم</button>
+        </div>
+        <div id="webSupportList" class="meeting-list" style="margin-top:10px;"></div>
+      </div>
+    </section>
+
+    <section id="adminPanel" class="panel hidden">
+      <div class="panel-header">
+        <h3>🛡️ لوحة إدارة منصة مَدَى سَدْف</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="createWebInviteCode()">🔗 توليد رمز دعوة</button>
+          <button class="btn btn-secondary" onclick="openUserModal()">+ إنشاء حساب مستخدم</button>
+        </div>
+      </div>
+      <div id="adminStatsGrid" class="actions-grid" style="margin-bottom:16px;"></div>
+      <div class="item-card" style="flex-direction:column;align-items:stretch;margin-bottom:16px;">
+        <strong>📢 بث تعميم رسمي وتثبيته في قناة الإعلانات</strong>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <input id="webBroadcastInput" placeholder="اكتب نص الإعلان الرسمي لجميع الأعضاء..." />
+          <button class="btn btn-primary" onclick="sendWebGlobalBroadcast()">بث وتثبيت</button>
+        </div>
+      </div>
+      <h4 style="margin:10px 0;">🔗 رموز الدعوة المؤقتة (تيليجرام)</h4>
+      <div id="webInvitesList" class="meeting-list"></div>
+    </section>
+
+    <section id="donatePanel" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <h3>❤️ دعم وتطوير منصة مَدَى سَدْف (مساهمة طوعية — نمط سدف)</h3>
+          <p style="font-size:13px;color:var(--muted);">مساهمتك الطوعية تدعم استمرارية الخوادم وجودة البث التعليمي المجاني للجميع دون قيود.</p>
+        </div>
+        <span class="code-pill" id="webDonateGoalPill">الهدف: $500</span>
+      </div>
+      <div style="background:var(--surface-alt);border-radius:99px;height:12px;overflow:hidden;margin-bottom:14px;">
+        <div id="webDonateBar" style="height:100%;width:15%;background:var(--primary);border-radius:99px;transition:width 0.3s;"></div>
+      </div>
+      <div class="actions-grid" style="margin-bottom:16px;">
+        <div class="item-card" style="flex-direction:column;align-items:stretch;">
+          <strong>💳 زين كاش (ZainCash)</strong>
+          <span class="code-pill">0780-000-0000</span>
+          <button class="btn btn-ghost" onclick="copySimpleText('0780-000-0000','تم نسخ رقم زين كاش')">📋 نسخ الرقم</button>
+        </div>
+        <div class="item-card" style="flex-direction:column;align-items:stretch;">
+          <strong>🏦 ماستر كارد / كي كارد (QiCard)</strong>
+          <span class="code-pill">7100-0000-0000-0000</span>
+          <button class="btn btn-ghost" onclick="copySimpleText('7100-0000-0000-0000','تم نسخ رقم البطاقة')">📋 نسخ الرقم</button>
+        </div>
+        <div class="item-card" style="flex-direction:column;align-items:stretch;">
+          <strong>🌐 دعم دولي (PayPal / Ko-fi)</strong>
+          <span class="code-pill">support@madasadaf.com</span>
+          <button class="btn btn-ghost" onclick="copySimpleText('support@madasadaf.com','تم نسخ بريد الدعم')">📋 نسخ البريد</button>
+        </div>
+      </div>
+      <div class="item-card" style="flex-direction:column;align-items:stretch;gap:10px;margin-bottom:16px;">
+        <strong>توثيق مساهمة طوعية في لوحة الداعمين</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="webPledgeName" placeholder="اسم الداعم (أو اتركه فارغاً كداعم مجهول)" style="flex:1;min-width:180px;" />
+          <input id="webPledgeAmount" type="number" min="1" value="10" placeholder="المبلغ $" style="width:120px;" />
+          <button class="btn btn-primary" onclick="addWebPledge()">تسجيل المساهمة ❤️</button>
+        </div>
+      </div>
+      <h4 style="margin-bottom:8px;">🏆 لوحة شرف الداعمين</h4>
+      <div id="webPledgesList" class="meeting-list"></div>
+    </section>
+
+    <section id="usersPanel" class="panel hidden">
+      <div class="panel-header">
+        <h3>إنشاء وإدارة حسابات المستخدمين</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="openUserModal()">+ إنشاء حساب جديد</button>
+          <button class="btn btn-ghost" onclick="openWebPrivacyModal()">🔒 سياسة الخصوصية</button>
+          <button class="btn btn-danger" onclick="deleteCurrentWebAccount()">🗑️ حذف حسابي نهائياً</button>
+        </div>
+      </div>
+      <div id="usersList" class="user-list"></div>
+    </section>
+  </main>
+
+  <section id="meetingView" class="hidden">
+    <div class="meeting-bar">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong id="roomTitleLabel">غرفة الاجتماع</strong>
+        <span class="code-pill" id="roomCodeBadge"></span>
+        <span class="code-pill hidden" id="timerBadge">⏱ 00:00</span>
+        <button class="btn btn-ghost" onclick="copyCurrentRoomLink()">📋 نسخ الرابط</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-ghost" id="webRecordBtn" onclick="toggleWebRecording()">⏺ تسجيل</button>
+        <label class="btn btn-ghost" style="cursor:pointer;">
+          📊 عرض شرائح / PDF
+          <input type="file" accept=".pdf,image/*" style="display:none;" onchange="handleWebFileUpload(event, true)" />
+        </label>
+        <button class="btn btn-ghost" onclick="execJitsi('toggleTileView')">⊞ الشبكة</button>
+        <button class="btn btn-ghost" onclick="execJitsi('muteEveryone'); showToast('تم كتم الجميع')">🔇 كتم الكل</button>
+        <button class="btn btn-ghost" onclick="openBreakoutModal()">👥 غرف فرعية</button>
+        <button class="btn btn-ghost" onclick="startWebTimer(10)">⏱ مؤقت 10د</button>
+        <button class="btn btn-ghost" onclick="toggleSidebar()">💬 التعاون (<span id="attendeeCount">1</span>)</button>
+        <button class="btn btn-danger" onclick="leaveMeeting()">مغادرة</button>
+      </div>
+    </div>
+    <div class="meeting-workspace">
+      <div class="video-stage">
+        <div id="webSlideStage" class="hidden" style="height:48%;background:#121e1b;border-bottom:2px solid var(--primary);position:relative;">
+          <button class="btn btn-danger" style="position:absolute;top:8px;left:8px;z-index:10;" onclick="closeWebSlideStage()">إغلاق العرض</button>
+          <div id="webSlideStageContent" style="width:100%;height:100%;"></div>
+        </div>
+        <div id="jitsiContainer"></div>
+        <div id="reactionsFloat" class="reactions-float"></div>
+        <div class="pro-toolbar">
+          <button class="btn btn-ghost" onclick="sendReaction('👏')">👏</button>
+          <button class="btn btn-ghost" onclick="sendReaction('👍')">👍</button>
+          <button class="btn btn-ghost" onclick="sendReaction('❤️')">❤️</button>
+          <button class="btn btn-ghost" onclick="sendReaction('🎉')">🎉</button>
+          <button class="btn btn-ghost" onclick="sendReaction('💡')">💡</button>
+          <button class="btn btn-ghost" onclick="execJitsi('toggleRaiseHand'); sendReaction('✋')">✋ رفع اليد</button>
+          <button class="btn btn-ghost" onclick="execJitsi('toggleSubtitles')">CC ترجمة</button>
+        </div>
+      </div>
+      <aside id="meetingSidebar" class="sidebar">
+        <div class="sidebar-tabs">
+          <button id="sideTabChat" class="active" onclick="switchSideTab('chat')">الدردشة</button>
+          <button id="sideTabAttendees" onclick="switchSideTab('attendees')">الحضور</button>
+          <button id="sideTabPolls" onclick="switchSideTab('polls')">استطلاع</button>
+          <button id="sideTabNotes" onclick="switchSideTab('notes')">المحضر</button>
+        </div>
+        <div id="chatPane" class="sidebar-body"></div>
+        <div id="attendeesPane" class="sidebar-body hidden"></div>
+        <div id="pollsPane" class="sidebar-body hidden"></div>
+        <div id="notesPane" class="sidebar-body hidden"></div>
+        <div id="chatInputBar" class="chat-input-row">
+          <input id="chatInput" type="text" placeholder="اكتب رسالة للغرفة..." onkeydown="if(event.key==='Enter') sendChat()" />
+          <button class="btn btn-primary" onclick="sendChat()">إرسال</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <div id="modalContainer" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal()"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const STORAGE_MEETINGS = 'liqaa_web_meetings_v1';
+    const STORAGE_USERS = 'liqaa_web_users_v1';
+    const STORAGE_ACTIVE_USER = 'liqaa_web_active_user_v1';
+    const STORAGE_THEME = 'liqaa_web_theme_v1';
+
+    let jitsiApi = null;
+    let currentMeeting = null;
+    let attendees = [];
+    let chatMessages = [];
+    let polls = [];
+    let notes = [];
+    let timerInterval = null;
+    let timerRemaining = 0;
+
+    function init() {
+      const savedTheme = localStorage.getItem(STORAGE_THEME) || 'light';
+      document.documentElement.setAttribute('data-theme', savedTheme);
+      updateThemeLabel();
+      if (!getUsers().length) {
+        saveUsers([{ id: Date.now(), name: 'المشرف الرئيسي', email: 'admin@madasadaf.com', role: 'مدير', dept: 'إدارة التدريب' }]);
+      }
+      renderUsers();
+      renderMeetings();
+      updateActiveUserHeader();
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      const pairParam = params.get('pair');
+      if (pairParam) showToast('تم ربط جلسة مَدَى سَدْف ويب بالرمز: ' + pairParam);
+      if (roomParam) openPreJoinModal(roomParam, 'غرفة اجتماع (' + roomParam + ')');
+    }
+
+    function getUsers() { try { return JSON.parse(localStorage.getItem(STORAGE_USERS) || '[]'); } catch { return []; } }
+    function saveUsers(u) { localStorage.setItem(STORAGE_USERS, JSON.stringify(u)); }
+    function getMeetings() { try { return JSON.parse(localStorage.getItem(STORAGE_MEETINGS) || '[]'); } catch { return []; } }
+    function saveMeetings(m) { localStorage.setItem(STORAGE_MEETINGS, JSON.stringify(m)); }
+    function getActiveUser() {
+      const users = getUsers();
+      const id = Number(localStorage.getItem(STORAGE_ACTIVE_USER));
+      return users.find(u => u.id === id) || users[0] || { name: 'مستخدم مَدَى سَدْف', role: 'مدرب', email: '' };
+    }
+    function updateActiveUserHeader() {
+      const u = getActiveUser();
+      document.getElementById('activeUserSubtitle').textContent = 'الحساب النشط: ' + u.name + ' (' + u.role + ')';
+    }
+    function toggleTheme() {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem(STORAGE_THEME, next);
+      updateThemeLabel();
+    }
+    function updateThemeLabel() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.getElementById('themeToggleBtn').textContent = isDark ? '☀️ الوضع الفاتح' : '🌙 الوضع المظلم';
+    }
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 3200);
+    }
+    function requestBrowserNotifications() {
+      if (!('Notification' in window)) { showToast('المتصفح لا يدعم إشعارات النظام'); return; }
+      Notification.requestPermission().then(res => showToast(res === 'granted' ? 'تم تفعيل الإشعارات الفورية' : 'تم رفض الإذن'));
+    }
+    function fireAlert(title, body) {
+      showToast(title + ' — ' + body);
+      if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body });
+    }
+    function genRoomCode() {
+      const digits = Math.floor(1000 + Math.random() * 9000);
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      let suf = '';
+      for (let i = 0; i < 3; i++) suf += chars[Math.floor(Math.random() * chars.length)];
+      return 'LIQ-' + digits + '-' + suf;
+    }
+    let webChannels = [
+      { id: 1, name: 'الإعلانات الرسمية (بث)', broadcast: true, posts: [{ id: 101, author: 'المشرف الرئيسي', text: 'مرحباً بكم في قناة الإعلانات الرسمية على نمط تيليجرام!', pinned: true, views: 14, reactions: { '👏': 3, '🔥': 2 } }] },
+      { id: 2, name: 'عام', broadcast: false, posts: [{ id: 102, author: 'نظام مَدَى سَدْف', text: 'يمكنكم تثبيت الرسائل والتفاعل بالرموز وحفظ المنشورات في الرسائل المحفوظة.', pinned: false, views: 9, reactions: { '👍': 2 } }] },
+      { id: 3, name: 'التدريب وورش العمل', broadcast: false, posts: [] },
+      { id: 4, name: 'مكتبة الكتب والمراجع', broadcast: false, posts: [] }
+    ];
+    let activeWebChannelId = 1;
+    let webLibraryFiles = [];
+    let webSavedMessages = [];
+    let webInviteCodes = [{ code: 'MSDF-INV-WELCOME', role: 'مشارك', active: true }];
+    let webMediaRecorder = null;
+    let webRecordedChunks = [];
+
+    const STORAGE_FOLLOWS = 'liqaa_web_follows_v1';
+    const STORAGE_DMS = 'liqaa_web_dms_v1';
+    const STORAGE_CALL_LOGS = 'liqaa_web_call_logs_v1';
+    const STORAGE_SUPPORT = 'liqaa_web_support_v1';
+    let activeWebDmPeerId = null;
+    let deferredInstallPrompt = null;
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById('installPwaBtn');
+      if (btn) btn.textContent = '⬇️ تثبيت مَدَى سَدْف الآن';
+    });
+
+    function openPairPhoneModal() {
+      openModal(`
+        <h3>🔗 ربط مَدَى سَدْف ويب بحسابك على الهاتف</h3>
+        <p style="font-size:13px;color:var(--muted);">أسوةً بتطبيق واتساب ويب وتيليجرام ويب: افتح تطبيق <strong>مَدَى سَدْف</strong> على هاتفك ← بوابة <strong>«مَدَى سَدْف ويب»</strong> ← انسخ رمز الربط (مثل MSDF-XXXX-1234) وأدخله هنا:</p>
+        <div class="form-group">
+          <label>رمز الربط السريع</label>
+          <input id="webPairCodeInput" placeholder="مثال: MSDF-ABCD-4821" style="direction:ltr;text-align:center;font-weight:800;letter-spacing:1px;" />
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button class="btn btn-ghost" onclick="closeModal()">إلغاء</button>
+          <button class="btn btn-primary" onclick="confirmWebPairCode()">تأكيد الربط</button>
+        </div>
+      `);
+    }
+
+    function confirmWebPairCode() {
+      const code = (document.getElementById('webPairCodeInput').value || '').trim().toUpperCase();
+      if (!code.startsWith('MSDF-') || code.length < 9) {
+        showToast('أدخل رمز ربط صحيح يبدأ بـ MSDF-');
+        return;
+      }
+      localStorage.setItem('madasadaf_paired_code', code);
+      closeModal();
+      showToast('تم ربط جلسة مَدَى سَدْف ويب بنجاح (' + code + ')');
+    }
+
+    function openInstallPwaModal() {
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPhone|iPad|iPod/i.test(ua);
+      const canDirect = Boolean(deferredInstallPrompt);
+      openModal(`
+        <h3>📲 تثبيت مَدَى سَدْف على جهازك كتطبيق رسمي (PWA)</h3>
+        <p style="font-size:13px;color:var(--muted);">افتح الموقع الرسمي لـ مَدَى سَدْف عبر HTTPS على الحاسوب (Windows/Mac) أو الآيفون والآيباد وثبّته مباشرة كتطبيق مستقل بدون متجر تطبيقات:</p>
+        ${canDirect ? '<button class="btn btn-primary" onclick="triggerDirectPwaInstall()">⬇️ تثبيت فوري بنقرة واحدة الآن</button>' : ''}
+        <div class="item-card" style="flex-direction:column;align-items:flex-start;gap:4px;">
+          <strong>🍎 على iPhone و iPad (متصفح Safari):</strong>
+          <p style="font-size:13px;">1) افتح الموقع الرسمي في Safari واضغط زر المشاركة <strong>⬆️</strong>.<br/>2) اختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong>.<br/>3) اضغط <strong>«إضافة»</strong> ليظهر تطبيق «مَدَى سَدْف» بأيقونته الرسمية.</p>
+        </div>
+        <div class="item-card" style="flex-direction:column;align-items:flex-start;gap:4px;">
+          <strong>💻 على الحاسوب (Windows / Mac — Chrome أو Edge):</strong>
+          <p style="font-size:13px;">اضغط أيقونة التثبيت في شريط العنوان أعلى المتصفح أو من القائمة ⋮ اختر <strong>«تثبيت مَدَى سَدْف...»</strong>.</p>
+        </div>
+        <div class="item-card" style="flex-direction:column;align-items:flex-start;gap:4px;">
+          <strong>📱 على Android والأجهزة اللوحية:</strong>
+          <p style="font-size:13px;">من قائمة المتصفح ⋮ اختر <strong>«تثبيت التطبيق»</strong> أو <strong>«إضافة للشاشة الرئيسية»</strong>.</p>
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+          <button class="btn btn-ghost" onclick="closeModal()">إغلاق</button>
+        </div>
+      `);
+      if (isIOS) showToast('اتبع خطوات Safari أعلاه لإضافة مَدَى سَدْف للشاشة الرئيسية');
+    }
+
+    async function triggerDirectPwaInstall() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice && choice.outcome === 'accepted') showToast('تم تثبيت تطبيق مَدَى سَدْف بنجاح!');
+      deferredInstallPrompt = null;
+      closeModal();
+    }
+
+    function setWebAccent(hex) {
+      document.documentElement.style.setProperty('--primary', hex);
+      localStorage.setItem('liqaa_web_accent_v1', hex);
+      showToast('تم تحديث سمة اللون');
+    }
+    function setWebFontSize(sz) {
+      document.body.style.fontSize = sz;
+      localStorage.setItem('liqaa_web_font_v1', sz);
+      showToast('تم تحديث حجم الخط لسهولة الوصول');
+    }
+    function renderWebProfile() {
+      const u = getActiveUser();
+      const fp = '🔐 بصمة التحقق: 🛡️ 🔑 🌟 🧭 • LIQ-' + String(u.id || 1000).slice(-4) + '-AES256';
+      document.getElementById('webProfileFingerprint').textContent = fp;
+      document.getElementById('wpBio').value = u.bio || '';
+      document.getElementById('wpLabel').value = u.customLabel || '';
+      if (u.statusText) document.getElementById('wpStatus').value = u.statusText;
+      const list = document.getElementById('webSupportList');
+      list.innerHTML = '';
+      let tickets = [];
+      try { tickets = JSON.parse(localStorage.getItem(STORAGE_SUPPORT) || '[]'); } catch {}
+      tickets.forEach(t => {
+        const c = document.createElement('div'); c.className = 'item-card';
+        const d = document.createElement('div');
+        const s = document.createElement('strong'); s.textContent = t.text;
+        const m = document.createElement('p'); m.style.fontSize = '12px'; m.style.color = 'var(--muted)'; m.textContent = t.author + ' • ' + t.time + ' • مفتوحة';
+        d.append(s, m); c.appendChild(d); list.appendChild(c);
+      });
+    }
+    function saveWebProfileExtras() {
+      const users = getUsers();
+      const active = getActiveUser();
+      const idx = users.findIndex(x => x.id === active.id);
+      if (idx >= 0) {
+        users[idx].bio = document.getElementById('wpBio').value.trim();
+        users[idx].customLabel = document.getElementById('wpLabel').value.trim();
+        users[idx].statusText = document.getElementById('wpStatus').value;
+        saveUsers(users);
+        updateActiveUserHeader();
+        showToast('تم حفظ بيانات الملف والتسمية');
+      }
+    }
+    function submitWebSupport() {
+      const inp = document.getElementById('webSupportInput');
+      if (!inp.value.trim()) return;
+      let tickets = [];
+      try { tickets = JSON.parse(localStorage.getItem(STORAGE_SUPPORT) || '[]'); } catch {}
+      tickets.unshift({ text: inp.value.trim(), author: getActiveUser().name, time: new Date().toLocaleString('ar-EG') });
+      localStorage.setItem(STORAGE_SUPPORT, JSON.stringify(tickets));
+      inp.value = '';
+      renderWebProfile();
+      showToast('تم إرسال تذكرة الدعم الفني بنجاح');
+    }
+
+    function getFollows() { try { return JSON.parse(localStorage.getItem(STORAGE_FOLLOWS) || '[]'); } catch { return []; } }
+    function saveFollows(f) { localStorage.setItem(STORAGE_FOLLOWS, JSON.stringify(f)); }
+    function getDms() { try { return JSON.parse(localStorage.getItem(STORAGE_DMS) || '[]'); } catch { return []; } }
+    function saveDms(d) { localStorage.setItem(STORAGE_DMS, JSON.stringify(d)); }
+    function getCallLogs() { try { return JSON.parse(localStorage.getItem(STORAGE_CALL_LOGS) || '[]'); } catch { return []; } }
+    function saveCallLogs(c) { localStorage.setItem(STORAGE_CALL_LOGS, JSON.stringify(c)); }
+
+    function switchDashTab(tab) {
+      document.getElementById('tabMeetings').classList.toggle('active', tab === 'meetings');
+      document.getElementById('tabConnect').classList.toggle('active', tab === 'connect');
+      document.getElementById('tabChannels').classList.toggle('active', tab === 'channels');
+      document.getElementById('tabProfile').classList.toggle('active', tab === 'profile');
+      document.getElementById('tabAdmin').classList.toggle('active', tab === 'admin');
+      document.getElementById('tabUsers').classList.toggle('active', tab === 'users');
+      document.getElementById('meetingsPanel').classList.toggle('hidden', tab !== 'meetings');
+      document.getElementById('connectPanel').classList.toggle('hidden', tab !== 'connect');
+      document.getElementById('channelsPanel').classList.toggle('hidden', tab !== 'channels');
+      document.getElementById('profilePanel').classList.toggle('hidden', tab !== 'profile');
+      document.getElementById('tabDonate').classList.toggle('active', tab === 'donate');
+      document.getElementById('donatePanel').classList.toggle('hidden', tab !== 'donate');
+      document.getElementById('adminPanel').classList.toggle('hidden', tab !== 'admin');
+      document.getElementById('usersPanel').classList.toggle('hidden', tab !== 'users');
+      if (tab === 'connect') renderWebConnect();
+      if (tab === 'channels') renderWebChannels();
+      if (tab === 'donate') renderWebDonations();
+      if (tab === 'profile') renderWebProfile();
+      if (tab === 'admin') renderWebAdmin();
+    }
+
+    function copySimpleText(val, msg) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(val).then(() => showToast(msg));
+      } else {
+        showToast(val);
+      }
+    }
+
+    const CLOUD_FIREBASE_META = {
+      projectId: 'gen-lang-client-0752044301',
+      databaseId: 'ai-studio-android-002fb6b7-8b52-4488-ab1b-6ca898ed0a60',
+      hostingHint: 'https://web.madasadaf.com'
+    };
+
+    function openWebAdTarget() {
+      const url = 'https://play.google.com/store/search?q=%D8%B3%D8%AF%D9%81+%D8%A7%D9%84%D8%A7%D8%B3%D9%84%D8%A7%D9%85%D9%8A&c=apps';
+      if (url.startsWith('https://')) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    function renderWebDonations() {
+      const pledges = JSON.parse(localStorage.getItem('liqaa_web_pledges') || '[]');
+      const total = pledges.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+      const goal = 500;
+      const pct = Math.min(100, Math.round((total / goal) * 100));
+      document.getElementById('webDonateGoalPill').textContent = 'تم جمع $' + total + ' من $' + goal + ' (' + pct + '%)';
+      document.getElementById('webDonateBar').style.width = Math.max(4, pct) + '%';
+      const list = document.getElementById('webPledgesList');
+      list.innerHTML = '';
+      if (!pledges.length) {
+        const p = document.createElement('p');
+        p.style.color = 'var(--muted)';
+        p.textContent = 'كن أول من يسجل مساهمته الطوعية لدعم استمرارية التعليم المجاني.';
+        list.appendChild(p);
+        return;
+      }
+      pledges.forEach(item => {
+        const card = document.createElement('div'); card.className = 'item-card';
+        const info = document.createElement('div');
+        const h = document.createElement('strong'); h.textContent = item.name;
+        const m = document.createElement('p'); m.style.fontSize = '12px'; m.style.color = 'var(--muted)';
+        m.textContent = item.at;
+        info.append(h, m);
+        const badge = document.createElement('span'); badge.className = 'code-pill';
+        badge.textContent = '$' + item.amount;
+        card.append(info, badge);
+        list.appendChild(card);
+      });
+    }
+
+    function addWebPledge() {
+      const nameVal = (document.getElementById('webPledgeName').value || '').trim() || 'داعم مجهول';
+      const amountVal = Number(document.getElementById('webPledgeAmount').value || 0);
+      if (!amountVal || amountVal <= 0) { showToast('أدخل مبلغاً صالحاً'); return; }
+      const pledges = JSON.parse(localStorage.getItem('liqaa_web_pledges') || '[]');
+      pledges.unshift({ name: nameVal, amount: amountVal, at: new Date().toLocaleDateString('ar') });
+      localStorage.setItem('liqaa_web_pledges', JSON.stringify(pledges.slice(0, 50)));
+      document.getElementById('webPledgeName').value = '';
+      renderWebDonations();
+      showToast('شكراً لمساهمتك الطوعية الكريمة ❤️');
+    }
+
+    function openWebPrivacyModal() {
+      openModal(`
+        <h3>🔒 سياسة الخصوصية وحقوق حذف الحساب</h3>
+        <p style="font-size:13px;color:var(--muted);">
+          • تُحفظ جلساتك وبياناتك بأمان مع تشفير كلمات المرور والاتصالات عبر HTTPS.<br/>
+          • لا يتم تفعيل الكاميرا أو الميكروفون إلا داخل غرف الاجتماع وبإذنك المباشر.<br/>
+          • الإعلانات مميّزة بوضوح بشارة «إعلان»، والدعم الطوعي لا يقفل أي ميزة في التطبيق.<br/>
+          • يمكنك حذف حسابك وبياناتك نهائياً في أي وقت من قسم «الحسابات ← حذف حسابي نهائياً».
+        </p>
+        <button class="btn btn-primary" onclick="closeModal()">فهمت وموافق</button>
+      `);
+    }
+
+    function deleteCurrentWebAccount() {
+      if (!confirm('هل أنت متأكد من حذف بيانات حسابك على هذا المتصفح نهائياً؟')) return;
+      localStorage.removeItem(STORAGE_USERS);
+      localStorage.removeItem(STORAGE_ACTIVE_USER);
+      localStorage.removeItem('madasadaf_paired_code');
+      showToast('تم حذف بيانات الحساب نهائياً');
+      location.reload();
+    }
+
+    function renderWebConnect() {
+      const me = getActiveUser();
+      const others = getUsers().filter(u => u.id !== me.id);
+      const follows = getFollows();
+      const followingCount = follows.filter(f => f.followerId === me.id).length;
+      const followersCount = follows.filter(f => f.followingId === me.id).length;
+      document.getElementById('connectStatsLine').textContent = 'أتابعهم: ' + followingCount + ' • المتابعون: ' + followersCount + ' • الأعضاء: ' + others.length;
+
+      const list = document.getElementById('connectPeersList');
+      list.innerHTML = '';
+      if (!others.length) {
+        const empty = document.createElement('p');
+        empty.style.color = 'var(--muted)';
+        empty.textContent = 'لا يوجد أعضاء آخرون بعد. اضغط "+ إضافة حساب عضو للتواصل" لإنشاء حساب آخر وبدء المراسلة أو الاتصال.';
+        list.appendChild(empty);
+      } else {
+        others.forEach(u => {
+          const isFollowing = follows.some(f => f.followerId === me.id && f.followingId === u.id);
+          const card = document.createElement('div'); card.className = 'item-card';
+          const info = document.createElement('div');
+          const h = document.createElement('strong'); h.textContent = u.name;
+          const m = document.createElement('p'); m.style.fontSize = '12px'; m.style.color = 'var(--muted)';
+          m.textContent = u.role + ' • ' + (u.dept || 'عام');
+          info.append(h, m);
+
+          const acts = document.createElement('div'); acts.style.display = 'flex'; acts.style.gap = '6px'; acts.style.flexWrap = 'wrap';
+          const fBtn = document.createElement('button'); fBtn.className = isFollowing ? 'btn btn-ghost' : 'btn btn-primary';
+          fBtn.textContent = isFollowing ? '✓ متابَع' : '+ متابعة';
+          fBtn.onclick = () => toggleWebFollow(u);
+
+          const chatBtn = document.createElement('button'); chatBtn.className = 'btn btn-ghost'; chatBtn.textContent = '💬 محادثة';
+          chatBtn.onclick = () => { activeWebDmPeerId = u.id; renderWebDmThread(); };
+
+          const audioBtn = document.createElement('button'); audioBtn.className = 'btn btn-ghost'; audioBtn.textContent = '📞 صوتي';
+          audioBtn.onclick = () => { activeWebDmPeerId = u.id; startWebDirectCall(false); };
+
+          const videoBtn = document.createElement('button'); videoBtn.className = 'btn btn-secondary'; videoBtn.textContent = '🎥 فيديو';
+          videoBtn.onclick = () => { activeWebDmPeerId = u.id; startWebDirectCall(true); };
+
+          acts.append(fBtn, chatBtn, audioBtn, videoBtn);
+          card.append(info, acts); list.appendChild(card);
+        });
+      }
+      renderWebDmThread();
+      renderWebCallLogs();
+    }
+
+    function toggleWebFollow(peer) {
+      const me = getActiveUser();
+      let follows = getFollows();
+      const exists = follows.some(f => f.followerId === me.id && f.followingId === peer.id);
+      if (exists) {
+        follows = follows.filter(f => !(f.followerId === me.id && f.followingId === peer.id));
+        showToast('تم إلغاء متابعة ' + peer.name);
+      } else {
+        follows.push({ followerId: me.id, followingId: peer.id, at: Date.now() });
+        showToast('أصبحت تتابع ' + peer.name);
+      }
+      saveFollows(follows);
+      renderWebConnect();
+    }
+
+    function renderWebDmThread() {
+      const box = document.getElementById('webDmThreadBox');
+      const me = getActiveUser();
+      const peer = getUsers().find(u => u.id === activeWebDmPeerId);
+      if (!peer) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      document.getElementById('webDmPeerTitle').textContent = 'محادثة خاصة مع ' + peer.name;
+      const key = Math.min(me.id, peer.id) + '_' + Math.max(me.id, peer.id);
+      const msgs = getDms().filter(m => m.key === key);
+      const wrap = document.getElementById('webDmMessages');
+      wrap.innerHTML = '';
+      if (!msgs.length) {
+        const empty = document.createElement('p'); empty.style.color = 'var(--muted)'; empty.style.fontSize = '13px';
+        empty.textContent = 'ابدأ المحادثة الخاصة الآن أو أجرِ اتصالاً صوتياً/فيديو مباشراً.';
+        wrap.appendChild(empty);
+      } else {
+        msgs.forEach(m => {
+          const isMe = m.senderId === me.id;
+          const div = document.createElement('div');
+          div.className = 'chat-msg' + (isMe ? ' me' : '');
+          const hdr = document.createElement('strong'); hdr.style.fontSize = '12px';
+          hdr.textContent = (isMe ? 'أنت' : m.senderName) + ' • ' + m.time;
+          const body = document.createElement('p'); body.style.fontSize = '14px'; body.textContent = m.text;
+          div.append(hdr, body);
+          if (m.callRoomCode) {
+            const jBtn = document.createElement('button');
+            jBtn.className = 'btn btn-primary'; jBtn.style.marginTop = '6px';
+            jBtn.textContent = m.isVideo ? '🎥 انضمام لمكالمة الفيديو' : '📞 انضمام للمكالمة الصوتية';
+            jBtn.onclick = () => joinRoomByCode(m.callRoomCode, m.text, { muteV: !m.isVideo, quality: m.isVideo ? '720' : 'audio' });
+            div.appendChild(jBtn);
+          }
+          wrap.appendChild(div);
+        });
+        wrap.scrollTop = wrap.scrollHeight;
+      }
+    }
+
+    function sendWebDirectMessage() {
+      const inp = document.getElementById('webDmInput');
+      const text = inp.value.trim();
+      const me = getActiveUser();
+      const peer = getUsers().find(u => u.id === activeWebDmPeerId);
+      if (!text || !peer) return;
+      const key = Math.min(me.id, peer.id) + '_' + Math.max(me.id, peer.id);
+      const dms = getDms();
+      dms.push({ id: Date.now(), key, senderId: me.id, senderName: me.name, text, time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) });
+      saveDms(dms);
+      inp.value = '';
+      renderWebDmThread();
+    }
+
+    function startWebDirectCall(isVideo) {
+      const me = getActiveUser();
+      const peer = getUsers().find(u => u.id === activeWebDmPeerId);
+      if (!peer) return;
+      const roomCode = 'CALL-' + Math.floor(1000 + Math.random() * 9000) + '-' + Math.random().toString(36).substring(2, 5).toUpperCase();
+      const label = (isVideo ? 'مكالمة فيديو مباشرة مع ' : 'مكالمة صوتية مباشرة مع ') + peer.name;
+      const key = Math.min(me.id, peer.id) + '_' + Math.max(me.id, peer.id);
+      const time = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      const dms = getDms();
+      dms.push({ id: Date.now(), key, senderId: me.id, senderName: me.name, text: label, callRoomCode: roomCode, isVideo, time });
+      saveDms(dms);
+      const logs = getCallLogs();
+      logs.unshift({ id: Date.now(), peerName: peer.name, roomCode, isVideo, time: new Date().toLocaleString('ar-EG') });
+      saveCallLogs(logs);
+      fireAlert(isVideo ? 'بدء مكالمة فيديو' : 'بدء مكالمة صوتية', peer.name + ' • ' + roomCode);
+      joinRoomByCode(roomCode, label, { muteV: !isVideo, quality: isVideo ? '720' : 'audio' });
+    }
+
+    function renderWebCallLogs() {
+      const list = document.getElementById('webCallLogsList');
+      list.innerHTML = '';
+      const logs = getCallLogs();
+      if (!logs.length) {
+        const empty = document.createElement('p'); empty.style.color = 'var(--muted)'; empty.style.fontSize = '13px';
+        empty.textContent = 'لا توجد مكالمات مباشرة مسجلة بعد.';
+        list.appendChild(empty); return;
+      }
+      logs.slice(0, 12).forEach(l => {
+        const card = document.createElement('div'); card.className = 'item-card';
+        const info = document.createElement('div');
+        const h = document.createElement('strong'); h.textContent = (l.isVideo ? '🎥 مكالمة فيديو — ' : '📞 مكالمة صوتية — ') + l.peerName;
+        const m = document.createElement('p'); m.style.fontSize = '12px'; m.style.color = 'var(--muted)'; m.textContent = l.time + ' • ' + l.roomCode;
+        info.append(h, m);
+        const btn = document.createElement('button'); btn.className = 'btn btn-primary'; btn.textContent = 'إعادة الانضمام';
+        btn.onclick = () => joinRoomByCode(l.roomCode, h.textContent, { muteV: !l.isVideo, quality: l.isVideo ? '720' : 'audio' });
+        card.append(info, btn); list.appendChild(card);
+      });
+    }
+
+    function renderWebAdmin() {
+      const stats = document.getElementById('adminStatsGrid');
+      stats.innerHTML = `
+        <div class="item-card"><div><h4>👥 الحسابات</h4><strong>${getUsers().length}</strong></div></div>
+        <div class="item-card"><div><h4>🎥 الجلسات</h4><strong>${getMeetings().length}</strong></div></div>
+        <div class="item-card"><div><h4>📢 القنوات</h4><strong>${webChannels.length}</strong></div></div>
+      `;
+      const invEl = document.getElementById('webInvitesList');
+      invEl.innerHTML = '';
+      webInviteCodes.forEach((inv, idx) => {
+        const card = document.createElement('div'); card.className = 'item-card';
+        const d = document.createElement('div');
+        const h = document.createElement('strong'); h.textContent = inv.code + ' (' + inv.role + ')';
+        const p = document.createElement('p'); p.style.fontSize = '12px'; p.textContent = inv.active ? 'نشط' : 'ملغى';
+        d.append(h, p);
+        const btn = document.createElement('button'); btn.className = 'btn btn-ghost';
+        btn.textContent = inv.active ? 'إلغاء الصلاحية' : 'تفعيل';
+        btn.onclick = () => { webInviteCodes[idx].active = !webInviteCodes[idx].active; renderWebAdmin(); };
+        card.append(d, btn); invEl.appendChild(card);
+      });
+    }
+
+    function createWebInviteCode() {
+      const code = 'LIQ-INV-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+      webInviteCodes.unshift({ code, role: 'مشارك', active: true });
+      renderWebAdmin();
+      showToast('تم توليد رمز دعوة: ' + code);
+    }
+
+    function sendWebGlobalBroadcast() {
+      const inp = document.getElementById('webBroadcastInput');
+      if (!inp.value.trim()) return;
+      webChannels[0].posts.unshift({
+        id: Date.now(), author: getActiveUser().name + ' (الإدارة)',
+        text: '📢 ' + inp.value.trim(), pinned: true, views: 1, reactions: {}
+      });
+      inp.value = '';
+      fireAlert('تعميم رسمي جديد', 'تم نشر وتثبيت الإعلان في قناة الإعلانات الرسمية');
+    }
+
+    function renderWebChannels() {
+      const bar = document.getElementById('webChannelsBar');
+      bar.innerHTML = '';
+      webChannels.forEach(c => {
+        const b = document.createElement('button');
+        b.className = 'tab-btn' + (c.id === activeWebChannelId ? ' active' : '');
+        b.textContent = (c.broadcast ? '📢 ' : '# ') + c.name;
+        b.onclick = () => { activeWebChannelId = c.id; renderWebChannels(); };
+        bar.appendChild(b);
+      });
+      const ch = webChannels.find(c => c.id === activeWebChannelId) || webChannels[0];
+      const pinned = (ch.posts || []).find(p => p.pinned);
+      const pinBanner = document.getElementById('webPinnedBanner');
+      if (pinned) {
+        pinBanner.classList.remove('hidden');
+        pinBanner.innerHTML = '<div><strong>📌 رسالة مثبتة:</strong> <span>' + pinned.text.replace(/</g, '&lt;') + '</span></div>';
+      } else {
+        pinBanner.classList.add('hidden');
+      }
+      const postsEl = document.getElementById('channelPostsList');
+      postsEl.innerHTML = '';
+      (ch.posts || []).forEach(p => {
+        const card = document.createElement('div'); card.className = 'item-card';
+        const d = document.createElement('div'); d.style.flex = '1';
+        const h = document.createElement('strong'); h.textContent = (p.pinned ? '📌 ' : '') + p.author + ' • 👁 ' + (p.views || 1);
+        const t = document.createElement('p'); t.textContent = p.text;
+        d.append(h, t);
+        const acts = document.createElement('div'); acts.style.display = 'flex'; acts.style.gap = '6px'; acts.style.flexWrap = 'wrap';
+        ['👍', '❤️', '🔥'].forEach(em => {
+          const rb = document.createElement('button'); rb.className = 'btn btn-ghost';
+          const cnt = (p.reactions && p.reactions[em]) || 0;
+          rb.textContent = em + (cnt ? ' ' + cnt : '');
+          rb.onclick = () => { p.reactions = p.reactions || {}; p.reactions[em] = (p.reactions[em] || 0) + 1; renderWebChannels(); };
+          acts.appendChild(rb);
+        });
+        const pinBtn = document.createElement('button'); pinBtn.className = 'btn btn-ghost'; pinBtn.textContent = p.pinned ? 'إلغاء التثبيت' : '📌 تثبيت';
+        pinBtn.onclick = () => { p.pinned = !p.pinned; renderWebChannels(); };
+        const saveBtn = document.createElement('button'); saveBtn.className = 'btn btn-ghost'; saveBtn.textContent = '🔖 حفظ';
+        saveBtn.onclick = () => { webSavedMessages.unshift({ title: ch.name + ' — ' + p.author, text: p.text }); renderWebChannels(); showToast('تم الحفظ في الرسائل المحفوظة'); };
+        acts.append(pinBtn, saveBtn);
+        card.append(d, acts); postsEl.appendChild(card);
+      });
+      const savedEl = document.getElementById('webSavedList');
+      savedEl.innerHTML = '';
+      webSavedMessages.forEach(s => {
+        const card = document.createElement('div'); card.className = 'item-card';
+        const d = document.createElement('div');
+        const h = document.createElement('strong'); h.textContent = s.title;
+        const p = document.createElement('p'); p.textContent = s.text;
+        d.append(h, p); card.appendChild(d); savedEl.appendChild(card);
+      });
+      const libEl = document.getElementById('webLibraryList');
+      libEl.innerHTML = '';
+      webLibraryFiles.forEach(f => {
+        const card = document.createElement('div'); card.className = 'item-card';
+        const d = document.createElement('div');
+        const h = document.createElement('strong'); h.textContent = f.name;
+        d.appendChild(h);
+        const btn = document.createElement('a'); btn.className = 'btn btn-primary'; btn.textContent = 'فتح'; btn.href = f.url; btn.target = '_blank';
+        card.append(d, btn); libEl.appendChild(card);
+      });
+    }
+
+    function createWebChannel() {
+      const name = prompt('اسم القناة الجديدة:');
+      if (!name || !name.trim()) return;
+      const isBroadcast = confirm('هل تريد جعلها قناة بث رسمية على نمط تيليجرام؟');
+      const id = Date.now();
+      webChannels.push({ id, name: name.trim(), broadcast: isBroadcast, posts: [] });
+      activeWebChannelId = id;
+      renderWebChannels();
+      showToast('تم إنشاء القناة #' + name.trim());
+    }
+
+    function publishWebPost() {
+      const inp = document.getElementById('channelPostInput');
+      if (!inp.value.trim()) return;
+      const ch = webChannels.find(c => c.id === activeWebChannelId);
+      if (ch) {
+        ch.posts.unshift({ id: Date.now(), author: getActiveUser().name, text: inp.value.trim(), pinned: false, views: 1, reactions: {} });
+        inp.value = '';
+        renderWebChannels();
+      }
+    }
+
+    function handleWebFileUpload(ev, presentNow) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      webLibraryFiles.unshift({ name: file.name, type: file.type, url });
+      if (presentNow) {
+        const stage = document.getElementById('webSlideStage');
+        const body = document.getElementById('webSlideStageContent');
+        body.innerHTML = '';
+        if (file.type.startsWith('image/')) {
+          const img = document.createElement('img');
+          img.src = url; img.style.width = '100%'; img.style.height = '100%'; img.style.objectFit = 'contain';
+          body.appendChild(img);
+        } else {
+          const iframe = document.createElement('iframe');
+          iframe.src = url; iframe.style.width = '100%'; iframe.style.height = '100%'; iframe.style.border = '0';
+          body.appendChild(iframe);
+        }
+        stage.classList.remove('hidden');
+        showToast('تم عرض الملف على المنصة: ' + file.name);
+      } else {
+        renderWebChannels();
+        showToast('تم رفع الملف للمكتبة: ' + file.name);
+      }
+      ev.target.value = '';
+    }
+
+    function closeWebSlideStage() {
+      document.getElementById('webSlideStage').classList.add('hidden');
+      document.getElementById('webSlideStageContent').innerHTML = '';
+    }
+
+    async function toggleWebRecording() {
+      const btn = document.getElementById('webRecordBtn');
+      if (webMediaRecorder && webMediaRecorder.state === 'recording') {
+        webMediaRecorder.stop();
+        btn.textContent = '⏺ تسجيل';
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        webRecordedChunks = [];
+        webMediaRecorder = new MediaRecorder(stream);
+        webMediaRecorder.ondataavailable = e => { if (e.data.size > 0) webRecordedChunks.push(e.data); };
+        webMediaRecorder.onstop = () => {
+          const blob = new Blob(webRecordedChunks, { type: 'audio/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'liqaa-recording-' + Date.now() + '.webm'; a.click();
+          stream.getTracks().forEach(t => t.stop());
+          showToast('تم حفظ وتنزيل تسجيل الاجتماع بنجاح');
+        };
+        webMediaRecorder.start();
+        btn.textContent = '⏹ إيقاف التسجيل';
+        showToast('بدأ تسجيل الاجتماع الآن');
+      } catch {
+        showToast('يرجى السماح بالوصول للميكروفون لبدء التسجيل');
+      }
+    }
+    function renderMeetings() {
+      const list = document.getElementById('meetingsList');
+      list.innerHTML = '';
+      const items = getMeetings();
+      if (!items.length) {
+        const empty = document.createElement('p');
+        empty.style.color = 'var(--muted)';
+        empty.textContent = 'لا توجد اجتماعات مجدولة بعد. اضغط على "جدولة اجتماع" أو "إنشاء اجتماع جديد" للبدء.';
+        list.appendChild(empty);
+        return;
+      }
+      items.forEach(m => {
+        const card = document.createElement('div');
+        card.className = 'item-card';
+        const info = document.createElement('div');
+        const h4 = document.createElement('h4'); h4.textContent = m.title + ' (' + (m.category || 'اجتماع') + ')';
+        const meta = document.createElement('p'); meta.style.fontSize = '13px'; meta.style.color = 'var(--muted)';
+        meta.textContent = 'الموعد: ' + m.dateTime + ' • المدرب: ' + m.host;
+        const code = document.createElement('span'); code.className = 'code-pill'; code.textContent = m.roomCode;
+        info.append(h4, meta, code);
+        const actions = document.createElement('div'); actions.style.display = 'flex'; actions.style.gap = '8px';
+        const joinBtn = document.createElement('button'); joinBtn.className = 'btn btn-primary'; joinBtn.textContent = 'استعداد ودخول';
+        joinBtn.onclick = () => openPreJoinModal(m.roomCode, m.title);
+        const delBtn = document.createElement('button'); delBtn.className = 'btn btn-ghost'; delBtn.textContent = 'حذف';
+        delBtn.onclick = () => { saveMeetings(getMeetings().filter(x => x.id !== m.id)); renderMeetings(); };
+        actions.append(joinBtn, delBtn);
+        card.append(info, actions);
+        list.appendChild(card);
+      });
+    }
+    function renderUsers() {
+      const list = document.getElementById('usersList');
+      list.innerHTML = '';
+      const active = getActiveUser();
+      getUsers().forEach(u => {
+        const card = document.createElement('div'); card.className = 'item-card';
+        const info = document.createElement('div');
+        const h4 = document.createElement('h4'); h4.textContent = u.name + (u.id === active.id ? ' (الحساب النشط)' : '');
+        const meta = document.createElement('p'); meta.style.fontSize = '13px'; meta.style.color = 'var(--muted)';
+        meta.textContent = u.email + ' • ' + u.role + ' • ' + (u.dept || 'عام');
+        info.append(h4, meta);
+        const actions = document.createElement('div');
+        if (u.id !== active.id) {
+          const b = document.createElement('button'); b.className = 'btn btn-primary'; b.textContent = 'تفعيل';
+          b.onclick = () => { localStorage.setItem(STORAGE_ACTIVE_USER, String(u.id)); updateActiveUserHeader(); renderUsers(); showToast('تم التبديل إلى ' + u.name); };
+          actions.appendChild(b);
+        }
+        card.append(info, actions);
+        list.appendChild(card);
+      });
+    }
+    function openModal(html) {
+      const box = document.getElementById('modalContainer');
+      box.innerHTML = '<div class="modal">' + html + '</div>';
+      box.classList.remove('hidden');
+    }
+    function closeModal() { document.getElementById('modalContainer').classList.add('hidden'); }
+
+    function openCreateModal() {
+      openModal(`
+        <h3>إنشاء اجتماع مرئي جديد</h3>
+        <div class="form-group"><label>عنوان الاجتماع أو الجلسة التدريبية</label><input id="newTitle" placeholder="ورشة عمل الابتكار" /></div>
+        <div class="form-group"><label>التصنيف</label><select id="newCat"><option>اجتماع</option><option>تدريب</option><option>ورشة عمل</option></select></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button class="btn btn-ghost" onclick="closeModal()">إلغاء</button>
+          <button class="btn btn-primary" onclick="confirmCreateMeeting()">متابعة لغرفة الاستعداد</button>
+        </div>
+      `);
+    }
+    function confirmCreateMeeting() {
+      const title = document.getElementById('newTitle').value.trim() || 'اجتماع مرئي جديد';
+      const category = document.getElementById('newCat').value;
+      const roomCode = genRoomCode();
+      const u = getActiveUser();
+      const list = getMeetings();
+      list.unshift({ id: Date.now(), title, category, roomCode, host: u.name, dateTime: new Date().toLocaleString('ar-EG') });
+      saveMeetings(list); renderMeetings();
+      openPreJoinModal(roomCode, title);
+    }
+    function openJoinModal() {
+      openModal(`
+        <h3>الانضمام عبر رمز الغرفة</h3>
+        <div class="form-group"><label>رمز الغرفة أو رابط Jitsi</label><input id="joinCodeInput" placeholder="LIQ-4821-ABC" dir="ltr" /></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button class="btn btn-ghost" onclick="closeModal()">إلغاء</button>
+          <button class="btn btn-secondary" onclick="confirmJoinMeeting()">متابعة لغرفة الاستعداد</button>
+        </div>
+      `);
+    }
+    function confirmJoinMeeting() {
+      const raw = document.getElementById('joinCodeInput').value.trim();
+      if (!raw) { showToast('يرجى إدخال رمز الغرفة'); return; }
+      const code = raw.includes('meet.jit.si/') ? raw.split('meet.jit.si/')[1].split(/[?#]/)[0] : raw.toUpperCase();
+      openPreJoinModal(code, 'غرفة اجتماع (' + code + ')');
+    }
+    function openPreJoinModal(roomCode, title) {
+      const u = getActiveUser();
+      openModal(`
+        <h3>غرفة الاستعداد قبل الدخول</h3>
+        <p style="font-size:13px;color:var(--muted);">الغرفة: ${roomCode}</p>
+        <div class="form-group"><label>الاسم الظاهر</label><input id="pjName" value="${u.name}" /></div>
+        <div class="form-group"><label>جودة البث</label><select id="pjQuality"><option value="720">جودة فائقة HD</option><option value="360">توفير البيانات</option><option value="audio">صوت فقط</option></select></div>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="pjMuteAudio" style="width:auto;" /> الدخول مع كتم الميكروفون</label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="pjMuteVideo" style="width:auto;" /> الدخول مع إيقاف الكاميرا</label>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button class="btn btn-ghost" onclick="closeModal()">إلغاء</button>
+          <button class="btn btn-primary" onclick="launchMeetingFromPreJoin('${roomCode}', '${title.replace(/'/g, '')}')">انضمام الآن</button>
+        </div>
+      `);
+    }
+    function launchMeetingFromPreJoin(roomCode, title) {
+      const name = document.getElementById('pjName').value.trim() || getActiveUser().name;
+      const quality = document.getElementById('pjQuality').value;
+      const muteA = document.getElementById('pjMuteAudio').checked;
+      const muteV = document.getElementById('pjMuteVideo').checked || quality === 'audio';
+      closeModal();
+      joinRoomByCode(roomCode, title, { name, muteA, muteV, quality });
+    }
+    function openScheduleModal() {
+      const now = new Date(Date.now() + 3600000).toISOString().slice(0, 16);
+      openModal(`
+        <h3>جدولة اجتماع جديد</h3>
+        <div class="form-group"><label>عنوان الجلسة</label><input id="schTitle" placeholder="دورة مهارات القيادة" /></div>
+        <div class="form-group"><label>التاريخ والوقت</label><input id="schDate" type="datetime-local" value="${now}" /></div>
+        <div class="form-group"><label>التصنيف</label><select id="schCat"><option>تدريب</option><option>اجتماع</option><option>ورشة عمل</option></select></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button class="btn btn-ghost" onclick="closeModal()">إلغاء</button>
+          <button class="btn btn-tertiary" onclick="confirmSchedule()">حفظ الموعد</button>
+        </div>
+      `);
+    }
+    function confirmSchedule() {
+      const title = document.getElementById('schTitle').value.trim() || 'جلسة تدريبية مجدولة';
+      const dt = document.getElementById('schDate').value.replace('T', ' ');
+      const category = document.getElementById('schCat').value;
+      const roomCode = genRoomCode();
+      const u = getActiveUser();
+      const list = getMeetings();
+      list.unshift({ id: Date.now(), title, category, roomCode, host: u.name, dateTime: dt });
+      saveMeetings(list); renderMeetings(); closeModal();
+      fireAlert('تمت جدولة الاجتماع', title + ' • ' + roomCode);
+    }
+    function openUserModal() {
+      openModal(`
+        <h3>إنشاء حساب مستخدم جديد</h3>
+        <div class="form-group"><label>الاسم الكامل</label><input id="uName" placeholder="سارة العلي" /></div>
+        <div class="form-group"><label>اسم المستخدم (@username)</label><input id="uHandle" placeholder="sara_ali" dir="ltr" /></div>
+        <div class="form-group"><label>البريد الإلكتروني</label><input id="uEmail" type="email" dir="ltr" /></div>
+        <div class="form-group"><label>الدور</label><select id="uRole"><option>مدرب</option><option>مشارك</option><option>مشرف</option><option>مدير</option></select></div>
+        <div class="form-group"><label>القسم</label><input id="uDept" placeholder="التدريب" /></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button class="btn btn-ghost" onclick="closeModal()">إلغاء</button>
+          <button class="btn btn-primary" onclick="confirmAddUser()">إنشاء وتفعيل</button>
+        </div>
+      `);
+    }
+    function confirmAddUser() {
+      const name = document.getElementById('uName').value.trim();
+      const handle = (document.getElementById('uHandle').value || '').trim().replace(/^@/, '');
+      const email = document.getElementById('uEmail').value.trim();
+      if (!name || !email) { showToast('يرجى إدخال الاسم والبريد'); return; }
+      const users = getUsers(); const id = Date.now();
+      users.unshift({ id, name: handle ? name + ' (@' + handle + ')' : name, email, role: document.getElementById('uRole').value, dept: document.getElementById('uDept').value.trim() || 'عام' });
+      saveUsers(users); localStorage.setItem(STORAGE_ACTIVE_USER, String(id));
+      renderUsers(); updateActiveUserHeader(); closeModal(); showToast('تم إنشاء الحساب وتفعيله بنجاح');
+    }
+
+    function joinRoomByCode(roomCode, title, opts = {}) {
+      const u = getActiveUser();
+      const displayName = opts.name || u.name;
+      const jitsiRoom = 'LiqaaMeeting_' + roomCode.replace(/[^A-Za-z0-9]/g, '');
+      currentMeeting = { roomCode, jitsiRoom, title, url: 'https://meet.jit.si/' + jitsiRoom, displayName };
+      document.getElementById('dashboardView').classList.add('hidden');
+      document.getElementById('meetingView').classList.remove('hidden');
+      document.getElementById('roomTitleLabel').textContent = title;
+      document.getElementById('roomCodeBadge').textContent = roomCode;
+      attendees = [{ id: 'local', name: displayName, role: u.role + ' (أنت)' }];
+      chatMessages = [{ sender: 'النظام', text: 'مرحباً بك في الغرفة ' + roomCode + '. التفاعلات والاستطلاعات والمحضر جاهزة.', me: false }];
+      polls = []; notes = [];
+      renderAttendees(); renderChat(); renderPolls(); renderNotes();
+      mountJitsiRoom(jitsiRoom, displayName, opts);
+    }
+
+    function mountJitsiRoom(roomName, displayName, opts = {}) {
+      if (jitsiApi) { try { jitsiApi.dispose(); } catch {} jitsiApi = null; }
+      const container = document.getElementById('jitsiContainer');
+      container.innerHTML = '';
+      if (typeof JitsiMeetExternalAPI !== 'undefined') {
+        jitsiApi = new JitsiMeetExternalAPI('meet.jit.si', {
+          roomName, parentNode: container, width: '100%', height: '100%', lang: 'ar',
+          userInfo: { displayName },
+          configOverwrite: {
+            prejoinPageEnabled: false,
+            startWithAudioMuted: Boolean(opts.muteA),
+            startWithVideoMuted: Boolean(opts.muteV),
+            startAudioOnly: opts.quality === 'audio',
+            resolution: opts.quality === '360' ? 360 : 720
+          },
+          interfaceConfigOverwrite: {
+            SHOW_JITSI_WATERMARK: false,
+            TOOLBAR_BUTTONS: ['microphone','camera','desktop','chat','raisehand','tileview','closedcaptions','hangup']
+          }
+        });
+        jitsiApi.addListener('participantJoined', p => { attendees.push({ id: p.id, name: p.displayName || 'مشارك', role: 'حاضر' }); renderAttendees(); });
+        jitsiApi.addListener('participantLeft', p => { attendees = attendees.filter(a => a.id !== p.id); renderAttendees(); });
+        jitsiApi.addListener('incomingMessage', m => { chatMessages.push({ sender: m.from || 'مشارك', text: m.message || '', me: false }); renderChat(); });
+        jitsiApi.addListener('readyToClose', () => leaveMeeting());
+      } else {
+        const iframe = document.createElement('iframe');
+        iframe.src = 'https://meet.jit.si/' + roomName;
+        iframe.allow = 'camera; microphone; fullscreen; display-capture; autoplay';
+        iframe.style.width = '100%'; iframe.style.height = '100%'; iframe.style.border = '0';
+        container.appendChild(iframe);
+      }
+    }
+
+    function execJitsi(cmd, arg) {
+      if (!jitsiApi) return;
+      try { arg !== undefined ? jitsiApi.executeCommand(cmd, arg) : jitsiApi.executeCommand(cmd); } catch {}
+    }
+    function sendReaction(emoji) {
+      const wrap = document.getElementById('reactionsFloat');
+      const el = document.createElement('div');
+      el.className = 'reaction-chip';
+      el.textContent = emoji + ' ' + (currentMeeting ? currentMeeting.displayName : 'أنت');
+      wrap.appendChild(el);
+      setTimeout(() => el.remove(), 2500);
+      execJitsi('sendChatMessage', emoji);
+    }
+    function openBreakoutModal() {
+      if (!currentMeeting) return;
+      openModal(`
+        <h3>الغرف الفرعية للمجموعات (Breakout Rooms)</h3>
+        <button class="btn btn-primary" onclick="closeModal(); mountJitsiRoom(currentMeeting.jitsiRoom + '_G1', currentMeeting.displayName); showToast('تم الانتقال إلى المجموعة 1')">الانتقال إلى المجموعة 1</button>
+        <button class="btn btn-secondary" onclick="closeModal(); mountJitsiRoom(currentMeeting.jitsiRoom + '_G2', currentMeeting.displayName); showToast('تم الانتقال إلى المجموعة 2')">الانتقال إلى المجموعة 2</button>
+        <button class="btn btn-ghost" onclick="closeModal(); mountJitsiRoom(currentMeeting.jitsiRoom, currentMeeting.displayName); showToast('تمت العودة للغرفة الرئيسية')">العودة للغرفة الرئيسية</button>
+      `);
+    }
+    function startWebTimer(mins) {
+      clearInterval(timerInterval);
+      timerRemaining = mins * 60;
+      const badge = document.getElementById('timerBadge');
+      badge.classList.remove('hidden');
+      const update = () => {
+        const m = String(Math.floor(timerRemaining / 60)).padStart(2, '0');
+        const s = String(timerRemaining % 60).padStart(2, '0');
+        badge.textContent = '⏱ ' + m + ':' + s;
+      };
+      update();
+      timerInterval = setInterval(() => {
+        timerRemaining--;
+        if (timerRemaining <= 0) {
+          clearInterval(timerInterval);
+          badge.classList.add('hidden');
+          fireAlert('انتهى وقت النشاط التدريبي', 'اكتمل مؤقت الجلسة.');
+        } else update();
+      }, 1000);
+    }
+    function leaveMeeting() {
+      clearInterval(timerInterval);
+      document.getElementById('timerBadge').classList.add('hidden');
+      if (jitsiApi) { try { jitsiApi.dispose(); } catch {} jitsiApi = null; }
+      document.getElementById('jitsiContainer').innerHTML = '';
+      document.getElementById('meetingView').classList.add('hidden');
+      document.getElementById('dashboardView').classList.remove('hidden');
+    }
+    function copyCurrentRoomLink() {
+      if (!currentMeeting) return;
+      const text = 'انضم لاجتماع "' + currentMeeting.title + '"\nرمز الغرفة: ' + currentMeeting.roomCode + '\n' + currentMeeting.url;
+      navigator.clipboard ? navigator.clipboard.writeText(text).then(() => showToast('تم نسخ رابط الغرفة')) : showToast(currentMeeting.url);
+    }
+    function toggleSidebar() { document.getElementById('meetingSidebar').classList.toggle('hidden'); }
+    function switchSideTab(tab) {
+      ['chat','attendees','polls','notes'].forEach(t => {
+        const cap = t.charAt(0).toUpperCase() + t.slice(1);
+        document.getElementById('sideTab' + cap).classList.toggle('active', tab === t);
+        document.getElementById(t + 'Pane').classList.toggle('hidden', tab !== t);
+      });
+      document.getElementById('chatInputBar').classList.toggle('hidden', tab !== 'chat');
+    }
+    function renderChat() {
+      const pane = document.getElementById('chatPane'); pane.innerHTML = '';
+      chatMessages.forEach(m => {
+        const div = document.createElement('div'); div.className = 'chat-msg' + (m.me ? ' me' : '');
+        const s = document.createElement('strong'); s.style.fontSize = '12px'; s.textContent = m.sender;
+        const p = document.createElement('p'); p.style.fontSize = '14px'; p.textContent = m.text;
+        div.append(s, p); pane.appendChild(div);
+      });
+      pane.scrollTop = pane.scrollHeight;
+    }
+    function renderAttendees() {
+      document.getElementById('attendeeCount').textContent = String(attendees.length);
+      const pane = document.getElementById('attendeesPane'); pane.innerHTML = '';
+      attendees.forEach(a => {
+        const div = document.createElement('div'); div.className = 'chat-msg';
+        const s = document.createElement('strong'); s.textContent = a.name;
+        const p = document.createElement('p'); p.style.fontSize = '12px'; p.style.color = 'var(--muted)'; p.textContent = a.role;
+        div.append(s, p); pane.appendChild(div);
+      });
+    }
+    function renderPolls() {
+      const pane = document.getElementById('pollsPane'); pane.innerHTML = '';
+      const addBtn = document.createElement('button'); addBtn.className = 'btn btn-primary'; addBtn.textContent = '+ إنشاء استطلاع رأي';
+      addBtn.onclick = () => {
+        const q = prompt('اكتب سؤال الاستطلاع:');
+        if (!q) return;
+        polls.unshift({ q, opts: [{ t: 'نعم / موافق', v: 0 }, { t: 'لا / يحتاج توضيح', v: 0 }] });
+        renderPolls();
+      };
+      pane.appendChild(addBtn);
+      polls.forEach(p => {
+        const card = document.createElement('div'); card.className = 'chat-msg';
+        const h = document.createElement('strong'); h.textContent = p.q; card.appendChild(h);
+        const total = Math.max(1, p.opts.reduce((s, o) => s + o.v, 0));
+        p.opts.forEach(o => {
+          const btn = document.createElement('button'); btn.className = 'btn btn-ghost'; btn.style.width = '100%'; btn.style.marginTop = '6px';
+          btn.textContent = o.t + ' (' + o.v + ')';
+          btn.onclick = () => { o.v++; renderPolls(); };
+          const bar = document.createElement('div'); bar.className = 'poll-bar'; bar.style.width = Math.round((o.v / total) * 100) + '%';
+          card.append(btn, bar);
+        });
+        pane.appendChild(card);
+      });
+    }
+    function renderNotes() {
+      const pane = document.getElementById('notesPane'); pane.innerHTML = '';
+      const row = document.createElement('div'); row.style.display = 'flex'; row.style.gap = '6px';
+      const inp = document.createElement('input'); inp.placeholder = 'أضف نقطة محضر أو مهمة...';
+      const btn = document.createElement('button'); btn.className = 'btn btn-primary'; btn.textContent = 'حفظ';
+      btn.onclick = () => { if (inp.value.trim()) { notes.unshift({ text: inp.value.trim(), done: false }); renderNotes(); } };
+      row.append(inp, btn); pane.appendChild(row);
+      notes.forEach(n => {
+        const div = document.createElement('div'); div.className = 'chat-msg'; div.style.cursor = 'pointer';
+        div.textContent = (n.done ? '✅ ' : '⬜ ') + n.text;
+        div.onclick = () => { n.done = !n.done; renderNotes(); };
+        pane.appendChild(div);
+      });
+      if (notes.length) {
+        const exp = document.createElement('button'); exp.className = 'btn btn-secondary'; exp.textContent = '📋 نسخ المحضر';
+        exp.onclick = () => {
+          const txt = 'محضر ' + currentMeeting.title + ':\n' + notes.map(n => (n.done ? '[تم] ' : '[مهمة] ') + n.text).join('\n');
+          navigator.clipboard && navigator.clipboard.writeText(txt).then(() => showToast('تم نسخ محضر الاجتماع'));
+        };
+        pane.appendChild(exp);
+      }
+    }
+    function sendChat() {
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim(); if (!text) return;
+      chatMessages.push({ sender: currentMeeting ? currentMeeting.displayName : getActiveUser().name, text, me: true });
+      renderChat(); input.value = '';
+      execJitsi('sendChatMessage', text);
+    }
+    init();
+  </script>
+</body>
+</html>

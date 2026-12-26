@@ -1,0 +1,41 @@
+<resources>
+    <string name="app_name">مَدَى سَدْف</string>
+    <string name="app_tagline">منصة التواصل والتعلم والاجتماعات المرئية</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_schedule">الجدول</string>
+    <string name="nav_webapp">مَدَى سَدْف ويب</string>
+    <string name="nav_users">المستخدمون</string>
+
+    <!-- Main 3 Home Buttons -->
+    <string name="action_create_meeting">إنشاء اجتماع جديد</string>
+    <string name="action_create_meeting_sub">ابدأ غرفة فورية مع رابط فريد وصوت وفيديو عالي الجودة</string>
+    <string name="action_join_meeting">الانضمام عبر رمز الغرفة</string>
+    <string name="action_join_meeting_sub">أدخل رمز الغرفة أو رابط Jitsi للدخول المباشر</string>
+    <string name="action_schedule_meeting">جدولة اجتماع</string>
+    <string name="action_schedule_meeting_sub">احجز موعداً تدريبياً أو اجتماعاً مع تذكير فوري</string>
+
+    <!-- Meeting & Jitsi -->
+    <string name="meeting_live_badge">بث مباشر</string>
+    <string name="meeting_copy_link">نسخ الرابط</string>
+    <string name="meeting_share_invite">مشاركة الدعوة</string>
+    <string name="meeting_leave">مغادرة الغرفة</string>
+    <string name="meeting_sidebar_chat">الدردشة</string>
+    <string name="meeting_sidebar_attendees">الحضور</string>
+    <string name="meeting_send_message_hint">اكتب رسالة للغرفة…</string>
+    <string name="meeting_open_in_browser">فتح في المتصفح</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_name">تنبيهات مَدَى سَدْف للاجتماعات والتدريب</string>
+    <string name="notif_channel_desc">إشعارات فورية لبدء الاجتماعات وتذكيرات المواعيد المجدولة</string>
+
+    <!-- Theme -->
+    <string name="theme_light">الوضع الفاتح</string>
+    <string name="theme_dark">الوضع المظلم</string>
+    <string name="theme_system">تلقائي حسب النظام</string>
+
+    <!-- Web App Portal -->
+    <string name="webapp_title">مَدَى سَدْف ويب — التطبيق الرسمي للمتصفح</string>
+    <string name="webapp_subtitle">افتح مَدَى سَدْف ويب من أي جهاز (آيفون، حاسوب، تابلت) وثبّته كتطبيق رسمي أسوة بتيليجرام ويب وواتساب ويب</string>
+</resources>

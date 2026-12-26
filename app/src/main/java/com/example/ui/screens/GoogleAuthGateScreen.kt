@@ -1,0 +1,733 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.VideoCall
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.cloud.GoogleAuthManager
+import com.example.data.cloud.GoogleAuthResult
+import com.example.data.local.WorkspacePolicies
+import com.example.ui.components.PasswordRecoveryDialog
+import com.example.ui.components.PrivacyPolicyDialog
+import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.launch
+
+private val EntryAvatarPalette = listOf(
+    Color(0xFF0B6E5C),
+    Color(0xFFB56E14),
+    Color(0xFF1D527C),
+    Color(0xFF7A3E9D),
+    Color(0xFFC2415B),
+    Color(0xFF2B6F3E)
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GoogleAuthGateScreen(
+    policies: WorkspacePolicies = WorkspacePolicies(),
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onSignedInWithGoogle: (FirebaseUser) -> Unit,
+    onLoginWithCredentials: (identifier: String, password: String, onSuccess: () -> Unit) -> Unit = { _, _, _ -> },
+    onRegisterAccount: (
+        fullName: String,
+        username: String,
+        email: String,
+        phone: String,
+        password: String,
+        role: String,
+        department: String,
+        inviteCode: String,
+        avatarColorIndex: Int,
+        onSuccess: () -> Unit
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _ -> },
+    onQuickJoinAsGuest: (guestName: String, roomCode: String) -> Unit = { _, _ -> },
+    onRecoverPassword: (
+        identifier: String,
+        verificationValue: String,
+        newPassword: String,
+        onResult: (Boolean, String) -> Unit
+    ) -> Unit = { _, _, _, _ -> }
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var isGoogleLoading by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+
+    // 0 = الدخول بالبريد/اسم المستخدم, 1 = إنشاء حساب جديد
+    var authTab by remember { mutableIntStateOf(0) }
+    var showGuestJoinDialog by remember { mutableStateOf(false) }
+    var showRecoveryDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+
+    // Login form state
+    var loginIdentifier by remember { mutableStateOf("") }
+    var loginPassword by remember { mutableStateOf("") }
+
+    // Register form state
+    var fullName by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var department by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var selectedRole by remember { mutableStateOf("مشارك") }
+    var inviteCode by remember { mutableStateOf("") }
+    var avatarColorIndex by remember { mutableIntStateOf(0) }
+
+    val passwordsMatch = password.length >= 4 && password == confirmPassword
+
+    // Silent sign-in for returning Google users
+    LaunchedEffect(Unit) {
+        val silent = GoogleAuthManager.attemptAutoSignIn(context)
+        if (silent is GoogleAuthResult.Success) {
+            onSignedInWithGoogle(silent.user)
+        }
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                            MaterialTheme.colorScheme.surface,
+                            MaterialTheme.colorScheme.surface
+                        )
+                    )
+                )
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 540.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Clean Brand Header
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color(0xFF0C5649),
+                        border = BorderStroke(1.5.dp, Color(0xFFD6B25E).copy(alpha = 0.7f)),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.size(80.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.mada_sadaf_icon_1798297429296),
+                            contentDescription = "شعار منصة مَدَى سَدْف",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Text(
+                        text = "مرحباً بك في مَدَى سَدْف",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "اختر طريقة الدخول أو التسجيل المناسبة لك للوصول للاجتماعات والقنوات والدروس",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                // Option 1: Fast Google Sign-In (Cloud Sync)
+                Button(
+                    onClick = {
+                        if (isGoogleLoading) return@Button
+                        isGoogleLoading = true
+                        statusMessage = null
+                        isError = false
+                        scope.launch {
+                            when (val result = GoogleAuthManager.signInWithGoogle(context)) {
+                                is GoogleAuthResult.Success -> {
+                                    isGoogleLoading = false
+                                    onSignedInWithGoogle(result.user)
+                                }
+                                GoogleAuthResult.Cancelled -> {
+                                    isGoogleLoading = false
+                                    isError = false
+                                    statusMessage = "تم إلغاء الدخول بحساب Google. يمكنك استخدام البريد الإلكتروني أو إنشاء حساب أدناه."
+                                }
+                                GoogleAuthResult.NoSavedAccount -> {
+                                    isGoogleLoading = false
+                                    isError = false
+                                    statusMessage = "اختر حساب Google أو سجّل الدخول بالبريد الإلكتروني وكلمة المرور أدناه."
+                                }
+                                is GoogleAuthResult.Error -> {
+                                    isGoogleLoading = false
+                                    isError = true
+                                    statusMessage = result.message
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isGoogleLoading,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("google_sign_in_button")
+                ) {
+                    if (isGoogleLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.5.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("جاري الاتصال بحساب Google...", fontWeight = FontWeight.SemiBold)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.CloudDone,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "المتابعة بحساب Google (مزامنة سحابية)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Status Banner if needed
+                AnimatedVisibility(visible = statusMessage != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isError) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Security,
+                                contentDescription = null,
+                                tint = if (isError) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = statusMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isError) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Clean Divider: "أو عبر الحساب الشخصي"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f))
+                    Text(
+                        text = "أو عبر البريد الإلكتروني والحساب الشخصي",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f))
+                }
+
+                // Option 2 & 3: Email / Username Login & Create New Account Card
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        // Clean Pill Mode Switcher
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            val tabItems = listOf(
+                                0 to "تسجيل الدخول",
+                                1 to "إنشاء حساب جديد"
+                            )
+                            tabItems.forEach { (idx, title) ->
+                                val selected = authTab == idx
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.surface
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    tonalElevation = if (selected) 2.dp else 0.dp,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { authTab = idx }
+                                        .testTag(if (idx == 0) "entry_tab_login" else "entry_tab_register")
+                                ) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 12.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (authTab == 0) {
+                            // Email / Username + Password Login
+                            OutlinedTextField(
+                                value = loginIdentifier,
+                                onValueChange = { loginIdentifier = it },
+                                label = { Text("البريد الإلكتروني أو اسم المستخدم (@)") },
+                                placeholder = { Text("example@domain.com أو @username") },
+                                leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_login_identifier")
+                            )
+                            OutlinedTextField(
+                                value = loginPassword,
+                                onValueChange = { loginPassword = it },
+                                label = { Text("كلمة المرور") },
+                                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_login_password")
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(
+                                    onClick = { showRecoveryDialog = true },
+                                    modifier = Modifier.testTag("forgot_password_button")
+                                ) {
+                                    Text(
+                                        text = "نسيت كلمة المرور؟ استرجاع الحساب",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    onLoginWithCredentials(loginIdentifier, loginPassword) {}
+                                },
+                                enabled = loginIdentifier.isNotBlank() && loginPassword.isNotBlank(),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(vertical = 14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_login_submit")
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("دخول بالبريد أو اسم المستخدم", fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            // Full Account Registration (Name, @handle, Email, Phone, Password, Role, Invite Code)
+                            if (!policies.allowSelfRegistration) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "التسجيل الذاتي مغلق حالياً. يمكنك التسجيل باستخدام رمز دعوة رسمي من الإدارة.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = fullName,
+                                onValueChange = { fullName = it },
+                                label = { Text("الاسم الكامل") },
+                                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_reg_name")
+                            )
+                            OutlinedTextField(
+                                value = username,
+                                onValueChange = { username = it },
+                                label = { Text("اسم المستخدم (@username)") },
+                                placeholder = { Text("ahmed_ali") },
+                                leadingIcon = { Icon(Icons.Default.AlternateEmail, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_reg_username")
+                            )
+                            OutlinedTextField(
+                                value = email,
+                                onValueChange = { email = it },
+                                label = { Text("البريد الإلكتروني") },
+                                leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_reg_email")
+                            )
+                            OutlinedTextField(
+                                value = phone,
+                                onValueChange = { phone = it },
+                                label = { Text("رقم الهاتف (اختياري)") },
+                                leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = department,
+                                onValueChange = { department = it },
+                                label = { Text("القسم أو التخصص (اختياري)") },
+                                leadingIcon = { Icon(Icons.Default.Business, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = { Text("كلمة المرور (4 أحرف فأكثر)") },
+                                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_reg_password")
+                            )
+                            OutlinedTextField(
+                                value = confirmPassword,
+                                onValueChange = { confirmPassword = it },
+                                label = { Text("تأكيد كلمة المرور") },
+                                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                                visualTransformation = PasswordVisualTransformation(),
+                                isError = confirmPassword.isNotEmpty() && !passwordsMatch,
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = inviteCode,
+                                onValueChange = { inviteCode = it.uppercase() },
+                                label = { Text("رمز الدعوة (اختياري)") },
+                                placeholder = { Text("LIQ-INV-XXXXXX") },
+                                leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            if (inviteCode.isBlank()) {
+                                Text(
+                                    text = "الصفة في المنصة",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("مشارك", "مدرب").forEach { role ->
+                                        FilterChip(
+                                            selected = selectedRole == role,
+                                            onClick = { selectedRole = role },
+                                            label = { Text(role) },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "لون الحساب",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                EntryAvatarPalette.forEachIndexed { idx, color ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .clickable { avatarColorIndex = idx },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(color)
+                                                .border(
+                                                    width = if (avatarColorIndex == idx) 3.dp else 0.dp,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    shape = CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (avatarColorIndex == idx) {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = "مختار",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            FilledTonalButton(
+                                onClick = {
+                                    onRegisterAccount(
+                                        fullName,
+                                        username,
+                                        email,
+                                        phone,
+                                        password,
+                                        selectedRole,
+                                        department,
+                                        inviteCode,
+                                        avatarColorIndex
+                                    ) {}
+                                },
+                                enabled = fullName.isNotBlank() && email.contains("@") && passwordsMatch,
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(vertical = 14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_reg_submit")
+                            ) {
+                                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("إنشاء الحساب والدخول", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                // Option 4: Quick Join Meeting by Room Code (Guest Mode, like Zoom / Google Meet)
+                OutlinedButton(
+                    onClick = { showGuestJoinDialog = true },
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(vertical = 14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("guest_join_meeting_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MeetingRoom,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "الانضمام لاجتماع مباشرة برمز الغرفة (كضيف)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                // Google Play Required Privacy Policy & Terms Footer
+                TextButton(
+                    onClick = { showPrivacyDialog = true },
+                    modifier = Modifier.testTag("entry_privacy_policy_button")
+                ) {
+                    Text(
+                        text = "باستخدامك للتطبيق فإنك توافق على سياسة الخصوصية وشروط الاستخدام وحقوق حذف الحساب",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+    }
+
+    if (showPrivacyDialog) {
+        PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
+    }
+
+    if (showRecoveryDialog) {
+        PasswordRecoveryDialog(
+            initialIdentifier = loginIdentifier,
+            onDismiss = { showRecoveryDialog = false },
+            onSubmitRecovery = onRecoverPassword
+        )
+    }
+
+    if (showGuestJoinDialog) {
+        var guestName by remember { mutableStateOf("") }
+        var roomCode by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showGuestJoinDialog = false },
+            title = { Text("الانضمام المباشر لاجتماع", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "أدخل اسمك ورمز الغرفة للانضمام فوراً إلى الجلسة المرئية دون الحاجة لإنشاء حساب.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = guestName,
+                        onValueChange = { guestName = it },
+                        label = { Text("اسمك الظاهر في الاجتماع") },
+                        placeholder = { Text("مثال: محمد علي") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = roomCode,
+                        onValueChange = { roomCode = it },
+                        label = { Text("رمز الغرفة أو الرابط") },
+                        placeholder = { Text("LIQ-4821-ABC") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showGuestJoinDialog = false
+                        onQuickJoinAsGuest(guestName.ifBlank { "ضيف مَدَى سَدْف" }, roomCode.trim())
+                    },
+                    enabled = roomCode.isNotBlank()
+                ) { Text("انضمام الآن") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGuestJoinDialog = false }) { Text("إلغاء") }
+            }
+        )
+    }
+}
