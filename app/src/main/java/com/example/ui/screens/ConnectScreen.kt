@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,22 +17,35 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,17 +70,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.CallLogEntity
+import com.example.data.local.ChannelEntity
+import com.example.data.local.ChatThreadSettingEntity
 import com.example.data.local.DirectMessageEntity
+import com.example.data.local.SocialStoryEntity
 import com.example.data.local.UserEntity
 import com.example.data.local.UserFollowEntity
+import com.example.ui.components.SocialStoriesBar
 import com.example.ui.components.UserAvatarBadge
+import com.example.ui.components.UserPresenceBadge
 import com.example.ui.components.copyTextToClipboard
 import com.example.ui.components.formatArabicDateTime
 
 private data class ConversationSummary(
     val peer: UserEntity,
     val lastMessage: DirectMessageEntity,
-    val unreadCount: Int
+    val unreadCount: Int,
+    val isPinned: Boolean = false,
+    val isArchived: Boolean = false,
+    val folderTag: String = "عام",
+    val disappearingDurationMillis: Long = 0L
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -86,36 +109,78 @@ fun ConnectScreen(
     onJoinCallRoom: (roomCode: String, isVideo: Boolean) -> Unit,
     onDeleteCallLog: (Long) -> Unit,
     onGoToCreateAccount: () -> Unit,
+    stories: List<SocialStoryEntity> = emptyList(),
+    publicChannels: List<ChannelEntity> = emptyList(),
+    blockedUserIds: List<Long> = emptyList(),
+    onPublishStory: (caption: String, emoji: String, backgroundStyle: Int) -> Unit = { _, _, _ -> },
+    onMarkStoryViewed: (Long) -> Unit = {},
+    onLikeStory: (Long) -> Unit = {},
+    onDeleteStory: (Long) -> Unit = {},
+    onReportStory: (SocialStoryEntity, String) -> Unit = { _, _ -> },
+    onOpenChannelFromExplore: (Long) -> Unit = {},
+    chatThreadSettings: List<ChatThreadSettingEntity> = emptyList(),
+    onTogglePinThread: (Long) -> Unit = {},
+    onToggleArchiveThread: (Long) -> Unit = {},
+    onSetThreadFolder: (Long, String) -> Unit = { _, _ -> },
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0=المحادثات, 1=الأشخاص والمتابعة, 2=المكالمات
     var searchQuery by remember { mutableStateOf("") }
     var peopleFilter by remember { mutableStateOf("الكل") }
+    var inboxFilter by remember { mutableStateOf("الكل") } // الكل، غير مقروءة، الأصدقاء، العمل، المؤرشفة
 
     val myId = currentUser?.id ?: -1L
-    val otherUsers = remember(users, myId) {
-        users.filter { it.id != myId && it.isApproved && it.isActive }
+    val blockedSet = remember(blockedUserIds) { blockedUserIds.toSet() }
+    val otherUsers = remember(users, myId, blockedSet) {
+        users.filter { it.id != myId && it.isApproved && it.isActive && it.id !in blockedSet }
     }
     val userById = remember(users) { users.associateBy { it.id } }
+    val settingByPeerId = remember(chatThreadSettings) { chatThreadSettings.associateBy { it.peerId } }
 
-    val conversations = remember(directMessages, users, myId, searchQuery) {
+    val allConversations = remember(directMessages, users, myId, searchQuery, blockedSet, settingByPeerId) {
         if (myId <= 0L) emptyList()
         else {
-            val grouped = directMessages.groupBy { msg ->
+            val now = System.currentTimeMillis()
+            val validMsgs = directMessages.filter { it.expiresAtMillis == 0L || it.expiresAtMillis > now }
+            val grouped = validMsgs.groupBy { msg ->
                 if (msg.senderId == myId) msg.receiverId else msg.senderId
             }
             grouped.mapNotNull { (peerId, msgs) ->
+                if (peerId in blockedSet) return@mapNotNull null
                 val peer = userById[peerId] ?: return@mapNotNull null
                 val latest = msgs.maxByOrNull { it.createdAtMillis } ?: return@mapNotNull null
                 val unread = msgs.count { it.receiverId == myId && !it.isRead }
-                ConversationSummary(peer, latest, unread)
+                val setting = settingByPeerId[peerId]
+                ConversationSummary(
+                    peer = peer,
+                    lastMessage = latest,
+                    unreadCount = unread,
+                    isPinned = setting?.isPinned ?: false,
+                    isArchived = setting?.isArchived ?: false,
+                    folderTag = setting?.folderTag ?: "عام",
+                    disappearingDurationMillis = setting?.disappearingDurationMillis ?: 0L
+                )
             }.filter {
                 searchQuery.isBlank() ||
                     it.peer.fullName.contains(searchQuery, ignoreCase = true) ||
                     it.peer.username.contains(searchQuery, ignoreCase = true) ||
                     it.lastMessage.content.contains(searchQuery, ignoreCase = true)
-            }.sortedByDescending { it.lastMessage.createdAtMillis }
+            }.sortedWith(
+                compareByDescending<ConversationSummary> { it.isPinned }
+                    .thenByDescending { it.lastMessage.createdAtMillis }
+            )
+        }
+    }
+
+    val archivedCount = remember(allConversations) { allConversations.count { it.isArchived } }
+    val conversations = remember(allConversations, inboxFilter) {
+        when (inboxFilter) {
+            "المؤرشفة" -> allConversations.filter { it.isArchived }
+            "غير مقروءة" -> allConversations.filter { !it.isArchived && it.unreadCount > 0 }
+            "الأصدقاء" -> allConversations.filter { !it.isArchived && it.folderTag == "الأصدقاء" }
+            "العمل" -> allConversations.filter { !it.isArchived && it.folderTag == "العمل" }
+            else -> allConversations.filter { !it.isArchived }
         }
     }
 
@@ -229,8 +294,8 @@ fun ConnectScreen(
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("الأشخاص (${otherUsers.size})") },
-                    icon = { Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    text = { Text("استكشاف (${otherUsers.size})") },
+                    icon = { Icon(Icons.Default.Explore, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 )
                 Tab(
                     selected = selectedTab == 2,
@@ -241,15 +306,50 @@ fun ConnectScreen(
             }
 
             when (selectedTab) {
-                // TAB 0: Private Conversations Inbox
+                // TAB 0: Private Conversations Inbox + Stories Strip + Smart Folders
                 0 -> {
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                         contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        item(key = "connect_stories_bar") {
+                            SocialStoriesBar(
+                                currentUser = currentUser,
+                                stories = stories,
+                                onPublishStory = onPublishStory,
+                                onMarkViewed = onMarkStoryViewed,
+                                onLikeStory = onLikeStory,
+                                onDeleteStory = onDeleteStory,
+                                onReportStory = onReportStory
+                            )
+                        }
+                        item(key = "connect_folder_chips") {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("inbox_folder_filters")
+                            ) {
+                                val filters = listOf(
+                                    "الكل" to "الكل",
+                                    "غير مقروءة" to "غير مقروءة",
+                                    "الأصدقاء" to "الأصدقاء",
+                                    "العمل" to "العمل",
+                                    "المؤرشفة" to if (archivedCount > 0) "المؤرشفة ($archivedCount)" else "المؤرشفة"
+                                )
+                                items(filters, key = { it.first }) { (key, label) ->
+                                    FilterChip(
+                                        selected = inboxFilter == key,
+                                        onClick = { inboxFilter = key },
+                                        label = { Text(label) },
+                                        modifier = Modifier.testTag("inbox_filter_$key")
+                                    )
+                                }
+                            }
+                        }
                         if (conversations.isEmpty()) {
                             item {
                                 Surface(
@@ -270,22 +370,26 @@ fun ConnectScreen(
                                             modifier = Modifier.size(44.dp)
                                         )
                                         Text(
-                                            text = "لا توجد محادثات خاصة بعد",
+                                            text = if (inboxFilter == "الكل") "لا توجد محادثات خاصة بعد" else "لا توجد محادثات في «$inboxFilter»",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = if (otherUsers.isEmpty()) {
+                                            text = if (inboxFilter != "الكل") {
+                                                "يمكنك تنظيم محادثاتك في المجلدات أو الأرشيف عبر زر الخيارات (⋮) بجانب أي محادثة."
+                                            } else if (otherUsers.isEmpty()) {
                                                 "أنشئ حسابات لمستخدمين آخرين لتبدأ المراسلة الخاصة والمتابعة والاتصال الصوتي والفيديو بينهم."
                                             } else {
-                                                "اختر أي مستخدم من تبويب «الأشخاص» لبدء محادثة خاصة أو اتصال صوتي أو فيديو مباشر."
+                                                "اختر أي مستخدم من تبويب «استكشاف» لبدء محادثة خاصة أو اتصال صوتي أو فيديو مباشر."
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Button(
                                             onClick = {
-                                                if (otherUsers.isEmpty()) onGoToCreateAccount() else selectedTab = 1
+                                                if (inboxFilter != "الكل") inboxFilter = "الكل"
+                                                else if (otherUsers.isEmpty()) onGoToCreateAccount()
+                                                else selectedTab = 1
                                             }
                                         ) {
                                             Icon(
@@ -294,20 +398,37 @@ fun ConnectScreen(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text(if (otherUsers.isEmpty()) "إنشاء حساب مستخدم" else "استعراض الأشخاص")
+                                            Text(
+                                                if (inboxFilter != "الكل") "عرض كل المحادثات"
+                                                else if (otherUsers.isEmpty()) "إنشاء حساب مستخدم"
+                                                else "استعراض الأشخاص"
+                                            )
                                         }
                                     }
                                 }
                             }
                         } else {
                             items(conversations, key = { it.peer.id }) { item ->
+                                var showThreadMenu by remember { mutableStateOf(false) }
                                 Card(
                                     onClick = { onOpenDirectChat(item.peer.id) },
                                     shape = RoundedCornerShape(18.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (item.isPinned) {
+                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        }
+                                    ),
                                     border = BorderStroke(
-                                        width = if (item.unreadCount > 0) 1.5.dp else 1.dp,
-                                        color = if (item.unreadCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                        width = if (item.unreadCount > 0 || item.isPinned) 1.5.dp else 1.dp,
+                                        color = if (item.unreadCount > 0) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else if (item.isPinned) {
+                                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        }
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -318,7 +439,7 @@ fun ConnectScreen(
                                             .fillMaxWidth()
                                             .padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         UserAvatarBadge(
                                             name = item.peer.fullName,
@@ -331,19 +452,42 @@ fun ConnectScreen(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(
-                                                    text = item.peer.fullName,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                                Row(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    if (item.isPinned) {
+                                                        Icon(
+                                                            Icons.Default.PushPin,
+                                                            contentDescription = "مثبّتة",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = item.peer.fullName,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    if (item.disappearingDurationMillis > 0L) {
+                                                        Icon(
+                                                            Icons.Default.Timer,
+                                                            contentDescription = "رسائل ذاتية الاختفاء",
+                                                            tint = MaterialTheme.colorScheme.tertiary,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                    }
+                                                }
                                                 Text(
                                                     text = formatArabicDateTime(item.lastMessage.createdAtMillis),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
+                                            UserPresenceBadge(user = item.peer)
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -357,12 +501,30 @@ fun ConnectScreen(
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f)
                                                 )
-                                                if (item.unreadCount > 0) {
-                                                    Badge { Text(item.unreadCount.toString()) }
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    if (item.folderTag != "عام") {
+                                                        Surface(
+                                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                                            shape = RoundedCornerShape(8.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = item.folderTag,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    if (item.unreadCount > 0) {
+                                                        Badge { Text(item.unreadCount.toString()) }
+                                                    }
                                                 }
                                             }
                                         }
-                                        Row {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(onClick = { onStartVoiceCall(item.peer) }) {
                                                 Icon(
                                                     Icons.Default.Call,
@@ -377,6 +539,69 @@ fun ConnectScreen(
                                                     tint = MaterialTheme.colorScheme.secondary
                                                 )
                                             }
+                                            Box {
+                                                IconButton(
+                                                    onClick = { showThreadMenu = true },
+                                                    modifier = Modifier.testTag("dm_thread_menu_${item.peer.id}")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.MoreVert,
+                                                        contentDescription = "تنظيم المحادثة"
+                                                    )
+                                                }
+                                                DropdownMenu(
+                                                    expanded = showThreadMenu,
+                                                    onDismissRequest = { showThreadMenu = false }
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        text = { Text(if (item.isPinned) "إلغاء التثبيت" else "تثبيت في الأعلى") },
+                                                        leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+                                                        onClick = {
+                                                            showThreadMenu = false
+                                                            onTogglePinThread(item.peer.id)
+                                                        }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text("مجلد: الأصدقاء") },
+                                                        leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
+                                                        onClick = {
+                                                            showThreadMenu = false
+                                                            onSetThreadFolder(item.peer.id, "الأصدقاء")
+                                                        }
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = { Text("مجلد: العمل") },
+                                                        leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
+                                                        onClick = {
+                                                            showThreadMenu = false
+                                                            onSetThreadFolder(item.peer.id, "العمل")
+                                                        }
+                                                    )
+                                                    if (item.folderTag != "عام") {
+                                                        DropdownMenuItem(
+                                                            text = { Text("إعادة إلى مجلد: عام") },
+                                                            leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
+                                                            onClick = {
+                                                                showThreadMenu = false
+                                                                onSetThreadFolder(item.peer.id, "عام")
+                                                            }
+                                                        )
+                                                    }
+                                                    DropdownMenuItem(
+                                                        text = { Text(if (item.isArchived) "استعادة من الأرشيف" else "أرشفة المحادثة") },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                if (item.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                                                                contentDescription = null
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showThreadMenu = false
+                                                            onToggleArchiveThread(item.peer.id)
+                                                        }
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -385,8 +610,18 @@ fun ConnectScreen(
                     }
                 }
 
-                // TAB 1: People Directory & Follow / Unfollow / Chat / Direct Call
+                // TAB 1: Social Explore — Public Communities & People Directory
                 1 -> {
+                    val discoverableChannels = remember(publicChannels, searchQuery) {
+                        publicChannels.filter { ch ->
+                            !ch.isPrivate && (
+                                searchQuery.isBlank() ||
+                                    ch.name.contains(searchQuery, ignoreCase = true) ||
+                                    ch.description.contains(searchQuery, ignoreCase = true) ||
+                                    ch.category.contains(searchQuery, ignoreCase = true)
+                                )
+                        }
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
@@ -394,14 +629,110 @@ fun ConnectScreen(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (discoverableChannels.isNotEmpty()) {
+                            item(key = "explore_communities_section") {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Forum,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = "مجتمعات وقنوات عامة للاستكشاف",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Text(
+                                            text = "${discoverableChannels.size} قناة",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        items(discoverableChannels, key = { it.id }) { ch ->
+                                            Card(
+                                                onClick = { onOpenChannelFromExplore(ch.id) },
+                                                shape = RoundedCornerShape(16.dp),
+                                                colors = CardDefaults.cardColors(
+                                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                                ),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                modifier = Modifier
+                                                    .width(210.dp)
+                                                    .testTag("explore_channel_${ch.id}")
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (ch.isBroadcastOnly) Icons.Default.Campaign else Icons.Default.Tag,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                        Text(
+                                                            text = ch.name,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = ch.description.ifBlank { "مساحة مجتمعية للتواصل والنقاش وتبادل المعرفة" },
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = if (ch.isBroadcastOnly) "قناة بث • اضغط للدخول ←" else "مجتمع نقاش • اضغط للدخول ←",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         item {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("الكل", "أتابعهم", "يتابعونني", "متبادل").forEach { f ->
-                                    FilterChip(
-                                        selected = peopleFilter == f,
-                                        onClick = { peopleFilter = f },
-                                        label = { Text(f) }
-                                    )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "الأصدقاء والأعضاء",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("الكل", "أتابعهم", "يتابعونني", "متبادل").forEach { f ->
+                                        FilterChip(
+                                            selected = peopleFilter == f,
+                                            onClick = { peopleFilter = f },
+                                            label = { Text(f) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -488,6 +819,7 @@ fun ConnectScreen(
                                                         )
                                                     }
                                                 }
+                                                UserPresenceBadge(user = person)
                                                 Text(
                                                     text = "${person.role} • ${person.department}",
                                                     style = MaterialTheme.typography.bodySmall,

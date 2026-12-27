@@ -377,6 +377,22 @@
     "/web_pairing_codes/{codeId}": {
       "schema": { "type": "object" },
       "description": "User-owned web session pairing codes for Mada Sadaf Web."
+    },
+    "/stories/{storyId}": {
+      "schema": { "type": "object" },
+      "description": "24-hour social stories readable by signed-in users and owned by authorUid."
+    },
+    "/channels/{channelId}/posts/{postId}/comments/{commentId}": {
+      "schema": { "type": "object" },
+      "description": "Threaded discussion comments scoped to channel access."
+    },
+    "/users/{userId}/blocked_users/{blockId}": {
+      "schema": { "type": "object" },
+      "description": "User-owned block list for Google Play UGC safety."
+    },
+    "/content_reports/{reportId}": {
+      "schema": { "type": "object" },
+      "description": "UGC abuse reports submitted by users and reviewed exclusively by admins."
     }
   }
 }

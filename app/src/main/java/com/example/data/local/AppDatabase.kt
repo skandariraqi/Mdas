@@ -28,9 +28,14 @@ import androidx.room.RoomDatabase
         ActiveSessionEntity::class,
         AdCampaignEntity::class,
         DonationChannelEntity::class,
-        DonationPledgeEntity::class
+        DonationPledgeEntity::class,
+        SocialStoryEntity::class,
+        PostCommentEntity::class,
+        BlockedUserEntity::class,
+        ContentReportEntity::class,
+        ChatThreadSettingEntity::class
     ],
-    version = 7,
+    version = 10,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -55,6 +60,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun activeSessionDao(): ActiveSessionDao
     abstract fun adCampaignDao(): AdCampaignDao
     abstract fun donationDao(): DonationDao
+    abstract fun socialStoryDao(): SocialStoryDao
+    abstract fun postCommentDao(): PostCommentDao
+    abstract fun blockedUserDao(): BlockedUserDao
+    abstract fun contentReportDao(): ContentReportDao
+    abstract fun chatThreadSettingDao(): ChatThreadSettingDao
 
     companion object {
         @Volatile

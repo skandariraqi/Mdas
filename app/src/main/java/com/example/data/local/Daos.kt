@@ -285,11 +285,17 @@ interface DirectMessageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: DirectMessageEntity): Long
 
+    @Update
+    suspend fun updateMessage(message: DirectMessageEntity)
+
     @Query("UPDATE direct_messages SET isRead = 1 WHERE conversationKey = :conversationKey AND receiverId = :userId AND isRead = 0")
     suspend fun markConversationRead(conversationKey: String, userId: Long)
 
     @Query("DELETE FROM direct_messages WHERE id = :id")
     suspend fun deleteMessageById(id: Long)
+
+    @Query("DELETE FROM direct_messages WHERE expiresAtMillis > 0 AND expiresAtMillis <= :nowMillis")
+    suspend fun deleteExpiredMessages(nowMillis: Long = System.currentTimeMillis())
 }
 
 @Dao
@@ -393,6 +399,86 @@ interface DonationDao {
     @Query("DELETE FROM donation_pledges WHERE id = :id")
     suspend fun deletePledgeById(id: Long)
 }
+
+@Dao
+interface SocialStoryDao {
+    @Query("SELECT * FROM social_stories ORDER BY createdAtMillis DESC LIMIT 60")
+    fun observeAllStories(): Flow<List<SocialStoryEntity>>
+
+    @Query("SELECT COUNT(*) FROM social_stories")
+    suspend fun countStories(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStory(story: SocialStoryEntity): Long
+
+    @Query("UPDATE social_stories SET viewsCount = viewsCount + 1, isViewedByMe = 1 WHERE id = :id")
+    suspend fun markViewed(id: Long)
+
+    @Query("UPDATE social_stories SET likesCount = likesCount + 1 WHERE id = :id")
+    suspend fun incrementLike(id: Long)
+
+    @Query("DELETE FROM social_stories WHERE id = :id")
+    suspend fun deleteStoryById(id: Long)
+}
+
+@Dao
+interface PostCommentDao {
+    @Query("SELECT * FROM post_comments ORDER BY createdAtMillis ASC")
+    fun observeAllComments(): Flow<List<PostCommentEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertComment(comment: PostCommentEntity): Long
+
+    @Query("DELETE FROM post_comments WHERE id = :id")
+    suspend fun deleteCommentById(id: Long)
+}
+
+@Dao
+interface BlockedUserDao {
+    @Query("SELECT * FROM blocked_users WHERE blockerUserId = :userId ORDER BY createdAtMillis DESC")
+    fun observeBlockedForUser(userId: Long): Flow<List<BlockedUserEntity>>
+
+    @Query("SELECT blockedUserId FROM blocked_users WHERE blockerUserId = :userId")
+    fun observeBlockedIdsForUser(userId: Long): Flow<List<Long>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM blocked_users WHERE blockerUserId = :blockerId AND blockedUserId = :blockedId)")
+    suspend fun isBlocked(blockerId: Long, blockedId: Long): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBlock(block: BlockedUserEntity): Long
+
+    @Query("DELETE FROM blocked_users WHERE blockerUserId = :blockerId AND blockedUserId = :blockedId")
+    suspend fun deleteBlock(blockerId: Long, blockedId: Long)
+}
+
+@Dao
+interface ContentReportDao {
+    @Query("SELECT * FROM content_reports ORDER BY createdAtMillis DESC LIMIT 200")
+    fun observeAllReports(): Flow<List<ContentReportEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReport(report: ContentReportEntity): Long
+
+    @Update
+    suspend fun updateReport(report: ContentReportEntity)
+
+    @Query("DELETE FROM content_reports WHERE id = :id")
+    suspend fun deleteReportById(id: Long)
+}
+
+@Dao
+interface ChatThreadSettingDao {
+    @Query("SELECT * FROM chat_thread_settings WHERE userId = :userId")
+    fun observeSettingsForUser(userId: Long): Flow<List<ChatThreadSettingEntity>>
+
+    @Query("SELECT * FROM chat_thread_settings WHERE userId = :userId AND peerId = :peerId LIMIT 1")
+    suspend fun getSetting(userId: Long, peerId: Long): ChatThreadSettingEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSetting(setting: ChatThreadSettingEntity): Long
+}
+
+
 
 
 

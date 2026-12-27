@@ -88,7 +88,7 @@ object JitsiHtmlBuilder {
             <body>
               <div id="status-overlay">
                 <div class="spinner"></div>
-                <div id="status-text">جاري الاتصال بغرفة Jitsi Meet وتطبيق إعدادات الجودة والخصوصية...</div>
+                <div id="status-text">جاري الاتصال بغرفة الاجتماع وتطبيق إعدادات الجودة والخصوصية...</div>
               </div>
               <div id="jitsi-root"></div>
               <script>
@@ -193,7 +193,7 @@ object JitsiHtmlBuilder {
                       if (window.LiqaaBridge) window.LiqaaBridge.onReadyToClose();
                     });
                   } catch (err) {
-                    showError('تعذر الاتصال بخادم Jitsi Meet. يرجى التحقق من اتصال الإنترنت.');
+                    showError('تعذر الاتصال بخادم الاجتماع المرئي. يرجى التحقق من اتصال الإنترنت.');
                   }
                 }
                 window.liqaaCommand = function(cmd, arg) {

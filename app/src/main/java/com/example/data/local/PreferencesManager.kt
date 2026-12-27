@@ -110,7 +110,7 @@ class PreferencesManager(private val context: Context) {
     private val donationsHeadlineKey = stringPreferencesKey("donations_headline")
     private val donationsDescKey = stringPreferencesKey("donations_description")
 
-    // Official Cloud Web App URL (Telegram Web / WhatsApp Web style)
+    // Official Cloud Web App URL
     private val officialWebAppUrlKey = stringPreferencesKey("official_webapp_url")
     private val hasSeenOnboardingKey = booleanPreferencesKey("has_seen_onboarding")
 

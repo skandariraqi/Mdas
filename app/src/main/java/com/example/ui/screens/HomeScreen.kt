@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.Badge
@@ -63,15 +65,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.VolunteerActivism
 import com.example.R
 import com.example.data.cloud.CloudSyncStatus
 import com.example.data.local.AdCampaignEntity
 import com.example.data.local.AdNetworkSettings
+import com.example.data.local.DirectMessageEntity
 import com.example.data.local.DonationGoalSettings
 import com.example.data.local.MeetingEntity
+import com.example.data.local.SocialStoryEntity
 import com.example.data.local.UserEntity
+import com.example.ui.components.SocialStoriesBar
 import com.example.ui.components.SponsoredAdSlot
 import com.example.ui.components.StatusPill
 import com.example.ui.components.UserAvatarBadge
@@ -104,10 +111,40 @@ fun HomeScreen(
     onAdClick: (Long) -> Unit = {},
     donationGoalSettings: DonationGoalSettings = DonationGoalSettings(),
     onOpenDonationsHub: () -> Unit = {},
+    stories: List<SocialStoryEntity> = emptyList(),
+    unreadChatsCount: Int = 0,
+    channelsCount: Int = 0,
+    onOpenConnectTab: () -> Unit = {},
+    onOpenChannelsTab: () -> Unit = {},
+    onPublishStory: (caption: String, emoji: String, backgroundStyle: Int) -> Unit = { _, _, _ -> },
+    onMarkStoryViewed: (Long) -> Unit = {},
+    onLikeStory: (Long) -> Unit = {},
+    onDeleteStory: (Long) -> Unit = {},
+    onReportStory: (SocialStoryEntity, String) -> Unit = { _, _ -> },
+    users: List<UserEntity> = emptyList(),
+    directMessages: List<DirectMessageEntity> = emptyList(),
+    blockedUserIds: List<Long> = emptyList(),
+    onOpenDirectChat: (Long) -> Unit = {},
+    onOpenGlobalSearch: () -> Unit = {},
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
     val upcomingMeetings = meetings.filter { it.status != "مكتمل" }.take(5)
+    val myId = currentUser?.id ?: -1L
+    val activeFriends = users.filter {
+        it.id != myId && it.isActive && it.isApproved && it.id !in blockedUserIds
+    }
+    val recentChatPeers = directMessages
+        .groupBy { if (it.senderId == myId) it.receiverId else it.senderId }
+        .mapNotNull { (peerId, msgs) ->
+            if (peerId in blockedUserIds) return@mapNotNull null
+            val peer = activeFriends.firstOrNull { it.id == peerId } ?: return@mapNotNull null
+            val last = msgs.maxByOrNull { it.createdAtMillis } ?: return@mapNotNull null
+            val unread = msgs.count { it.receiverId == myId && !it.isRead }
+            Triple(peer, last, unread)
+        }
+        .sortedByDescending { it.second.createdAtMillis }
+        .take(4)
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
@@ -159,6 +196,16 @@ fun HomeScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenGlobalSearch,
+                            modifier = Modifier.testTag("home_global_search_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "البحث الشامل في المنصة",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         if (currentUser?.role == "مدير" || currentUser?.role == "مشرف") {
                             IconButton(
                                 onClick = onOpenAdminConsole,
@@ -300,6 +347,19 @@ fun HomeScreen(
                 }
             }
 
+            // 24-Hour Social Stories Strip
+            item {
+                SocialStoriesBar(
+                    currentUser = currentUser,
+                    stories = stories,
+                    onPublishStory = onPublishStory,
+                    onMarkViewed = onMarkStoryViewed,
+                    onLikeStory = onLikeStory,
+                    onDeleteStory = onDeleteStory,
+                    onReportStory = onReportStory
+                )
+            }
+
             // Editorial Hero Banner with Generated Visual Art
             item {
                 HeroBannerCard(
@@ -309,103 +369,271 @@ fun HomeScreen(
                 )
             }
 
-            // Section Title for 3 Core Actions
+            // Social-First Quick Access Row (Chats & Communities right alongside Meetings)
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "ابدأ اجتماعك أو جلستك التدريبية",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "غرف فورية بدمج Jitsi Meet API مع دردشة حية وقائمة حضور ومشاركة شاشة",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Card(
+                        onClick = onOpenConnectTab,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_social_chats_shortcut")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Chat,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "الدردشة والمكالمات",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (unreadChatsCount > 0) "$unreadChatsCount رسائل جديدة" else "رسائل، صور، ومكالمات",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Card(
+                        onClick = onOpenChannelsTab,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_social_channels_shortcut")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Forum,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "القنوات والمجتمعات",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "$channelsCount قناة ومساحة نقاش",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            // The 3 Main Action Buttons requested by user
+            // Recent Direct Chats & Active Friends Strip (strictly personal chats — NO channel/group post leakage)
+            if (recentChatPeers.isNotEmpty() || activeFriends.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (recentChatPeers.isNotEmpty()) "المحادثات الأخيرة" else "أصدقاء وأعضاء نشطون",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            OutlinedButton(
+                                onClick = onOpenConnectTab,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Text("كل الدردشات", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+
+                        if (recentChatPeers.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                recentChatPeers.forEach { (peer, lastMsg, unread) ->
+                                    Card(
+                                        onClick = { onOpenDirectChat(peer.id) },
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                        border = BorderStroke(
+                                            width = if (unread > 0) 1.5.dp else 1.dp,
+                                            color = if (unread > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("home_recent_chat_${peer.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            UserAvatarBadge(
+                                                name = peer.fullName,
+                                                colorIndex = peer.avatarColorIndex,
+                                                size = 42.dp
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = peer.fullName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = lastMsg.content,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (unread > 0) {
+                                                Badge { Text(unread.toString()) }
+                                            } else {
+                                                Text(
+                                                    text = formatArabicDateTime(lastMsg.createdAtMillis),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(activeFriends.take(10), key = { it.id }) { friend ->
+                                    Card(
+                                        onClick = { onOpenDirectChat(friend.id) },
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier
+                                            .width(112.dp)
+                                            .testTag("home_friend_${friend.id}")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            UserAvatarBadge(
+                                                name = friend.fullName,
+                                                colorIndex = friend.avatarColorIndex,
+                                                size = 44.dp
+                                            )
+                                            Text(
+                                                text = friend.fullName,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "مراسلة",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Compact Instant Meetings Quick Bar (Social-Balanced)
             item {
-                if (isWide) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        PrimaryActionTile(
-                            title = "إنشاء اجتماع جديد",
-                            subtitle = "توليد رابط فريد وبدء البث المرئي فوراً",
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "الاجتماعات والغرف المباشرة",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "مكالمات جماعية وغرف فورية عالية الجودة",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactQuickActionCard(
+                            title = "اجتماع فوري",
                             icon = Icons.Default.VideoCall,
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
-                            accentBadge = "بث فوري",
                             testTag = "btn_create_meeting",
                             onClick = onCreateMeetingClick,
                             modifier = Modifier.weight(1f)
                         )
-                        PrimaryActionTile(
-                            title = "الانضمام عبر رمز الغرفة",
-                            subtitle = "دخول سريع عبر رمز الغرفة أو رابط Jitsi",
+                        CompactQuickActionCard(
+                            title = "انضمام برمز",
                             icon = Icons.Default.Key,
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            accentBadge = "دخول مباشر",
                             testTag = "btn_join_meeting",
                             onClick = onJoinMeetingClick,
                             modifier = Modifier.weight(1f)
                         )
-                        PrimaryActionTile(
-                            title = "جدولة اجتماع",
-                            subtitle = "حفظ الموعد محلياً مع تذكير وإشعار فوري",
+                        CompactQuickActionCard(
+                            title = "جدولة موعد",
                             icon = Icons.Default.CalendarMonth,
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            accentBadge = "تذكير ذكي",
                             testTag = "btn_schedule_meeting",
                             onClick = onScheduleMeetingClick,
                             modifier = Modifier.weight(1f)
                         )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PrimaryActionTile(
-                            title = "إنشاء اجتماع جديد",
-                            subtitle = "توليد رمز ورابط فريد وبدء الفيديو والصوت ومشاركة الشاشة فوراً",
-                            icon = Icons.Default.VideoCall,
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            accentBadge = "بث فوري",
-                            testTag = "btn_create_meeting",
-                            onClick = onCreateMeetingClick,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            PrimaryActionTile(
-                                title = "الانضمام عبر رمز الغرفة",
-                                subtitle = "أدخل الرمز أو الرابط",
-                                icon = Icons.Default.Key,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                accentBadge = "انضمام",
-                                testTag = "btn_join_meeting",
-                                onClick = onJoinMeetingClick,
-                                modifier = Modifier.weight(1f)
-                            )
-                            PrimaryActionTile(
-                                title = "جدولة اجتماع",
-                                subtitle = "حفظ محلي وتذكير",
-                                icon = Icons.Default.CalendarMonth,
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                accentBadge = "مجدول",
-                                testTag = "btn_schedule_meeting",
-                                onClick = onScheduleMeetingClick,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
                     }
                 }
             }
@@ -632,7 +860,7 @@ private fun HeroBannerCard(
                             shape = RoundedCornerShape(50)
                         ) {
                             Text(
-                                text = "منصة مَدَى سَدْف • Jitsi Meet",
+                                text = "مَدَى سَدْف • تواصل ومجتمعات",
                                 color = Color(0xFFFFE9C2),
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -668,13 +896,13 @@ private fun HeroBannerCard(
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "اجتماعاتك المرئية والتدريب في مكان واحد",
+                        text = "تواصل، دردشة، قنوات، واجتماعات في مكان واحد",
                         style = MaterialTheme.typography.headlineSmall,
                         color = Color.White,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "محفوظة في قاعدة بياناتك المحلية • متاحة أيضاً عبر المتصفح دون تحميل",
+                        text = "منصة عربية شاملة للتواصل الاجتماعي والمجتمعات والاجتماعات عبر الجوال والويب",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFD7EAE5)
                     )
@@ -716,76 +944,52 @@ private fun HeroStatChip(label: String, value: String) {
 }
 
 @Composable
-private fun PrimaryActionTile(
+private fun CompactQuickActionCard(
     title: String,
-    subtitle: String,
     icon: ImageVector,
     containerColor: Color,
     contentColor: Color,
-    accentBadge: String,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = containerColor,
             contentColor = contentColor
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = modifier.testTag(testTag)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 10.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(contentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(contentColor.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = contentColor,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Surface(
-                    color = contentColor.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = accentBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentColor,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = contentColor,
+                    modifier = Modifier.size(22.dp)
+                )
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = contentColor
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor.copy(alpha = 0.85f),
-                maxLines = 2,
+                color = contentColor,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -915,7 +1119,7 @@ private fun EmptyMeetingsCard(onScheduleClick: () -> Unit) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "ابدأ بجدولة أول جلسة تدريبية أو اجتماع عمل ليتم حفظها محلياً مع تذكير تلقائي.",
+                text = "ابدأ بجدولة أول اجتماع مرئي أو لقاء جماعي ليتم حفظه ومزامنته مع تذكير تلقائي.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -84,11 +84,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.VolunteerActivism
 import com.example.data.local.AdCampaignEntity
 import com.example.data.local.AdNetworkSettings
 import com.example.data.local.AuditLogEntity
 import com.example.data.local.ChannelEntity
+import com.example.data.local.ContentReportEntity
 import com.example.data.local.DonationChannelEntity
 import com.example.data.local.DonationGoalSettings
 import com.example.data.local.DonationPledgeEntity
@@ -156,6 +158,9 @@ fun AdminConsoleScreen(
     onAddDonationChannel: (String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
     onToggleDonationChannelActive: (DonationChannelEntity) -> Unit = {},
     onDeleteDonationChannel: (Long) -> Unit = {},
+    contentReports: List<ContentReportEntity> = emptyList(),
+    onResolveContentReport: (ContentReportEntity, String, String, Boolean) -> Unit = { _, _, _, _ -> },
+    onDeleteContentReport: (Long) -> Unit = {},
     onMessage: (String) -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -175,6 +180,7 @@ fun AdminConsoleScreen(
     var broadcastPin by remember { mutableStateOf(true) }
 
     val pendingUsers = remember(users) { users.filter { !it.isApproved } }
+    val pendingReportsCount = remember(contentReports) { contentReports.count { it.status == "قيد المراجعة" } }
     val activeUsersCount = remember(users) { users.count { it.isActive && it.isApproved } }
     val totalStorageBytes = remember(libraryFiles, recordings) {
         libraryFiles.sumOf { it.fileSizeBytes } + recordings.sumOf { it.fileSizeBytes }
@@ -276,6 +282,17 @@ fun AdminConsoleScreen(
                         text = { Text("الدعم والتبرع") },
                         icon = { Icon(Icons.Default.VolunteerActivism, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
+                    Tab(
+                        selected = selectedTab == 6,
+                        onClick = { selectedTab = 6 },
+                        text = {
+                            Text(
+                                if (pendingReportsCount > 0) "البلاغات ($pendingReportsCount)"
+                                else "البلاغات"
+                            )
+                        },
+                        icon = { Icon(Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    )
                 }
 
                 when (selectedTab) {
@@ -367,7 +384,7 @@ fun AdminConsoleScreen(
                                 }
                             }
 
-                            // Global Broadcast Announcement Card (Telegram Style)
+                            // Global Broadcast Announcement Card
                             item {
                                 Card(
                                     shape = RoundedCornerShape(20.dp),
@@ -562,7 +579,7 @@ fun AdminConsoleScreen(
                         }
                     }
 
-                    // TAB 2: Telegram Revocable Invite Links + App Governance Policies
+                    // TAB 2: Revocable Invite Links + App Governance Policies
                     2 -> {
                         LazyColumn(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -628,7 +645,7 @@ fun AdminConsoleScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "روابط ورموز الدعوة المؤقتة (نمط تيليجرام)",
+                                            text = "روابط ورموز الدعوة المؤقتة",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -734,7 +751,7 @@ fun AdminConsoleScreen(
                         }
                     }
 
-                    // TAB 3: Channels Moderation (Telegram Broadcast & Slow Mode) + Audit Logs
+                    // TAB 3: Channels Moderation (Broadcast & Slow Mode) + Audit Logs
                     3 -> {
                         LazyColumn(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -743,7 +760,7 @@ fun AdminConsoleScreen(
                         ) {
                             item {
                                 Text(
-                                    text = "إدارة القنوات وضوابط تيليجرام (${channels.size})",
+                                    text = "إدارة القنوات وضوابط النشر (${channels.size})",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -904,7 +921,7 @@ fun AdminConsoleScreen(
                     )
 
                     // TAB 5: Donations & Community Support (Sadaf-style)
-                    else -> AdminDonationsManagementTab(
+                    5 -> AdminDonationsManagementTab(
                         goalSettings = donationGoalSettings,
                         channels = donationChannels,
                         pledges = donationPledges,
@@ -912,6 +929,14 @@ fun AdminConsoleScreen(
                         onAddChannel = onAddDonationChannel,
                         onToggleChannelActive = onToggleDonationChannelActive,
                         onDeleteChannel = onDeleteDonationChannel,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    // TAB 6: UGC Content Reports & Community Safety Moderation
+                    else -> AdminContentReportsTab(
+                        reports = contentReports,
+                        onResolveReport = onResolveContentReport,
+                        onDeleteReport = onDeleteContentReport,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -960,6 +985,215 @@ fun AdminConsoleScreen(
                 onResetUserPassword(target, newPass)
             }
         )
+    }
+}
+
+@Composable
+private fun AdminContentReportsTab(
+    reports: List<ContentReportEntity>,
+    onResolveReport: (ContentReportEntity, String, String, Boolean) -> Unit,
+    onDeleteReport: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Flag,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "مركز مراجعة بلاغات المحتوى والأمان المجتمعي",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "تظهر هنا البلاغات الواردة من الأعضاء حول المنشورات أو الحالات أو الرسائل أو الحسابات لاتخاذ إجراء فوري.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (reports.isEmpty()) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Text(
+                            text = "لا توجد بلاغات محتوى حالياً",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "المجتمع آمن ولا توجد عناصر بانتظار المراجعة.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            items(reports, key = { it.id }) { report ->
+                val isPending = report.status == "قيد المراجعة"
+                val typeLabel = when (report.targetType) {
+                    "post", "منشور" -> "منشور قناة"
+                    "story", "حالة" -> "حالة يومية"
+                    "message", "رسالة" -> "رسالة خاصة"
+                    "user", "مستخدم" -> "حساب مستخدم"
+                    else -> report.targetType
+                }
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(
+                        width = if (isPending) 1.5.dp else 1.dp,
+                        color = if (isPending) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_report_card_${report.id}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = if (isPending) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "$typeLabel • ${report.status}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isPending) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Text(
+                                    text = formatArabicDateTime(report.createdAtMillis),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onDeleteReport(report.id) }) {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = "إزالة البلاغ من السجل",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "السبب: ${report.reason}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "المُبلِّغ: ${report.reporterName} • صاحب المحتوى: ${report.targetOwnerName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (report.contentSnippet.isNotBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = report.contentSnippet,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                        if (report.adminNotes.isNotBlank()) {
+                            Text(
+                                text = "ملاحظة الإدارة: ${report.adminNotes}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        if (isPending) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val canTakeAction = report.targetType in listOf("post", "story", "message", "user", "منشور", "حالة", "رسالة", "مستخدم")
+                                if (canTakeAction) {
+                                    val isUserReport = report.targetType in listOf("user", "مستخدم")
+                                    Button(
+                                        onClick = {
+                                            onResolveReport(
+                                                report,
+                                                "تم الحذف",
+                                                if (isUserReport) "تم تجميد الحساب المخالف بواسطة الإدارة" else "تم حذف المحتوى المخالف بواسطة الإدارة",
+                                                true
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(if (isUserReport) "تجميد الحساب" else "حذف المحتوى")
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        onResolveReport(report, "تم التجاهل", "تمت المراجعة ولم يثبت وجود مخالفة", false)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("إغلاق وتجاهل")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1211,7 +1445,7 @@ private fun CreateInviteLinkDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إنشاء رمز دعوة (نمط تيليجرام)", style = MaterialTheme.typography.titleLarge) },
+        title = { Text("إنشاء رمز دعوة مؤقت", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("وصف الدعوة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -1259,7 +1493,7 @@ private fun UserPermissionsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PolicyToggleRow("إنشاء وجدولة الاجتماعات", "السماح بإنشاء غرف فيديو جديدة", canCreateMeetings) { canCreateMeetings = it }
-                PolicyToggleRow("النشر في قنوات البث", "السماح بالبث في القنوات الرسمية (تيليجرام)", canBroadcastChannels) { canBroadcastChannels = it }
+                PolicyToggleRow("النشر في قنوات البث", "السماح بالبث في القنوات الرسمية", canBroadcastChannels) { canBroadcastChannels = it }
                 PolicyToggleRow("إدارة المكتبة والشرائح", "رفع وإنشاء وحذف كتب وملفات المكتبة", canManageFiles) { canManageFiles = it }
                 PolicyToggleRow("إشراف الدردشة وتثبيت الرسائل", "تثبيت وحذف المنشورات وإدارة الجلسات", canModerateChat) { canModerateChat = it }
             }

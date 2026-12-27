@@ -335,6 +335,10 @@ data class CloudDirectMessage(
     val callRoomCode: String? = null,
     val videoCall: Boolean = false,
     val read: Boolean = false,
+    val replyToSnippet: String? = null,
+    val reactionsSummary: String? = null,
+    val edited: Boolean = false,
+    val expiresAtMillis: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null
 ) {
     fun toCreateMap(): Map<String, Any> = mapOf<String, Any?>(
@@ -349,6 +353,10 @@ data class CloudDirectMessage(
         "callRoomCode" to callRoomCode?.take(64)?.ifBlank { null },
         "videoCall" to videoCall,
         "read" to read,
+        "replyToSnippet" to replyToSnippet?.take(300)?.ifBlank { null },
+        "reactionsSummary" to reactionsSummary?.take(500)?.ifBlank { null },
+        "edited" to edited,
+        "expiresAtMillis" to expiresAtMillis.takeIf { it > 0L },
         "createdAt" to FieldValue.serverTimestamp()
     ).filterValues { it != null }.mapValues { it.value!! }
 }
@@ -506,4 +514,109 @@ data class CloudWebPairingCode(
         "createdAt" to FieldValue.serverTimestamp()
     )
 }
+
+@Keep
+@IgnoreExtraProperties
+data class CloudSocialStory(
+    @DocumentId val id: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorAvatarColorIndex: Int = 0,
+    val authorBadge: String = "عضو",
+    val caption: String = "",
+    val emoji: String = "✨",
+    val backgroundStyle: Int = 0,
+    val viewsCount: Int = 1,
+    val likesCount: Int = 0,
+    val expiresAtMillis: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null
+) {
+    fun toCreateMap(): Map<String, Any> = mapOf(
+        "authorUid" to authorUid,
+        "authorName" to authorName.take(120).ifBlank { "عضو مَدَى سَدْف" },
+        "authorAvatarColorIndex" to authorAvatarColorIndex.coerceIn(0, 5),
+        "authorBadge" to authorBadge.take(60),
+        "caption" to caption.take(300).ifBlank { "حالة يومية" },
+        "emoji" to emoji.take(16).ifBlank { "✨" },
+        "backgroundStyle" to backgroundStyle.coerceIn(0, 4),
+        "viewsCount" to viewsCount.coerceAtLeast(1),
+        "likesCount" to likesCount.coerceAtLeast(0),
+        "expiresAtMillis" to expiresAtMillis.coerceAtLeast(System.currentTimeMillis() + 60_000L),
+        "createdAt" to FieldValue.serverTimestamp()
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudPostComment(
+    @DocumentId val id: String = "",
+    val channelId: String = "",
+    val postId: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorRole: String = "عضو",
+    val content: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+) {
+    fun toCreateMap(): Map<String, Any> = mapOf(
+        "channelId" to channelId.take(128),
+        "postId" to postId.take(128),
+        "authorUid" to authorUid,
+        "authorName" to authorName.take(120).ifBlank { "عضو مَدَى سَدْف" },
+        "authorRole" to authorRole.take(60).ifBlank { "عضو" },
+        "content" to content.take(2000).ifBlank { "تعليق" },
+        "createdAt" to FieldValue.serverTimestamp()
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudBlockedUser(
+    @DocumentId val id: String = "",
+    val ownerUid: String = "",
+    val blockedUid: String = "",
+    val blockedUserName: String = "",
+    val reason: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+) {
+    fun toCreateMap(): Map<String, Any> = mapOf(
+        "ownerUid" to ownerUid,
+        "blockedUid" to blockedUid,
+        "blockedUserName" to blockedUserName.take(120).ifBlank { "مستخدم" },
+        "reason" to reason.take(300),
+        "createdAt" to FieldValue.serverTimestamp()
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudContentReport(
+    @DocumentId val id: String = "",
+    val reporterUid: String = "",
+    val reporterName: String = "",
+    val targetType: String = "منشور",
+    val targetId: String = "",
+    val targetOwnerName: String = "",
+    val contentSnippet: String = "",
+    val reason: String = "",
+    val status: String = "قيد المراجعة",
+    val adminNotes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toCreateMap(): Map<String, Any> = mapOf(
+        "reporterUid" to reporterUid,
+        "reporterName" to reporterName.take(120).ifBlank { "عضو مَدَى سَدْف" },
+        "targetType" to if (targetType in listOf("منشور", "حالة", "رسالة", "مستخدم")) targetType else "منشور",
+        "targetId" to targetId.take(128).ifBlank { "item" },
+        "targetOwnerName" to targetOwnerName.take(120).ifBlank { "مستخدم" },
+        "contentSnippet" to contentSnippet.take(500),
+        "reason" to reason.take(300).ifBlank { "محتوى مخالف" },
+        "status" to "قيد المراجعة",
+        "adminNotes" to "",
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+}
+
 

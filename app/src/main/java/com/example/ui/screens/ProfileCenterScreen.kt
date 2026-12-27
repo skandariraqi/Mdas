@@ -30,8 +30,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.AccentPalette
 import com.example.data.local.ActiveSessionEntity
 import com.example.data.local.AppearanceSettings
+import com.example.data.local.BlockedUserEntity
 import com.example.data.local.SecuritySettings
 import com.example.data.local.SupportTicketEntity
 import com.example.data.local.ThemeMode
@@ -133,9 +136,15 @@ fun ProfileCenterScreen(
     onOpenWebInstallPortal: () -> Unit,
     onOpenDonationsHub: () -> Unit = {},
     onDeleteAccountPermanently: () -> Unit = {},
+    isEmbeddedTab: Boolean = false,
+    blockedUsers: List<BlockedUserEntity> = emptyList(),
+    onUnblockUser: (Long) -> Unit = {},
+    onSignOut: () -> Unit = {},
     onMessage: (String) -> Unit
 ) {
-    BackHandler(onBack = onClose)
+    if (!isEmbeddedTab) {
+        BackHandler(onBack = onClose)
+    }
 
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -149,13 +158,16 @@ fun ProfileCenterScreen(
     )
 
     Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        contentWindowInsets = if (isEmbeddedTab) WindowInsets(0, 0, 0, 0) else WindowInsets.safeDrawing,
+        snackbarHost = { if (!isEmbeddedTab) SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text("الملف الشخصي والإعدادات", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isEmbeddedTab) "حسابي والإعدادات" else "الملف الشخصي والإعدادات",
+                            fontWeight = FontWeight.Bold
+                        )
                         Text(
                             text = if (user.username.isNotBlank()) "@${user.username}" else user.email,
                             style = MaterialTheme.typography.labelSmall,
@@ -164,11 +176,13 @@ fun ProfileCenterScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("profile_center_back_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "العودة")
+                    if (!isEmbeddedTab) {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.testTag("profile_center_back_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "العودة")
+                        }
                     }
                 },
                 actions = {
@@ -177,6 +191,18 @@ fun ProfileCenterScreen(
                         modifier = Modifier.testTag("profile_center_edit_button")
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = "تعديل الملف الشخصي")
+                    }
+                    if (isEmbeddedTab) {
+                        IconButton(
+                            onClick = onSignOut,
+                            modifier = Modifier.testTag("profile_sign_out_icon")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = "تسجيل الخروج",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             )
@@ -195,7 +221,7 @@ fun ProfileCenterScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Telegram-style Rich Profile Hero Banner
+                // Rich Profile Hero Banner
                 item {
                     Card(
                         shape = RoundedCornerShape(24.dp),
@@ -303,7 +329,7 @@ fun ProfileCenterScreen(
                                         ) {
                                             Column {
                                                 Text(
-                                                    "معرّف الحساب العام (تيليجرام)",
+                                                    "معرّف الحساب العام",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -330,7 +356,7 @@ fun ProfileCenterScreen(
                     }
                 }
 
-                // Telegram-style Category Tabs
+                // Profile Category Tabs
                 item {
                     PrimaryScrollableTabRow(
                         selectedTabIndex = selectedTab,
@@ -352,6 +378,9 @@ fun ProfileCenterScreen(
                     when (selectedTab) {
                         0 -> ProfilePermissionsTabContent(
                             user = user,
+                            blockedUsers = blockedUsers,
+                            onUnblockUser = onUnblockUser,
+                            onSignOut = onSignOut,
                             onEditProfile = { showEditDialog = true },
                             onOpenAdminConsole = onOpenAdminConsole,
                             onOpenWebInstallPortal = onOpenWebInstallPortal
@@ -460,6 +489,9 @@ private fun ProfileMetricBox(label: String, value: String, modifier: Modifier = 
 @Composable
 private fun ProfilePermissionsTabContent(
     user: UserEntity,
+    blockedUsers: List<BlockedUserEntity>,
+    onUnblockUser: (Long) -> Unit,
+    onSignOut: () -> Unit,
     onEditProfile: () -> Unit,
     onOpenAdminConsole: () -> Unit,
     onOpenWebInstallPortal: () -> Unit
@@ -517,7 +549,7 @@ private fun ProfilePermissionsTabContent(
                 }
 
                 PermissionStatusRow("إنشاء واستضافة الاجتماعات المرئية", user.canCreateMeetings)
-                PermissionStatusRow("البث في القنوات الرسمية (تيليجرام)", user.canBroadcastChannels || isAdmin)
+                PermissionStatusRow("البث في القنوات الرسمية", user.canBroadcastChannels || isAdmin)
                 PermissionStatusRow("رفع وعرض الشرائح والكتب والمكتبة", user.canManageFiles || isAdmin)
                 PermissionStatusRow("إشراف الدردشة وتثبيت الرسائل", user.canModerateChat || isAdmin)
                 PermissionStatusRow("إدارة المستخدمين ولوحة التحكم", isAdmin)
@@ -568,6 +600,96 @@ private fun ProfilePermissionsTabContent(
                     Text("فتح دليل التثبيت والرابط المباشر")
                 }
             }
+        }
+
+        // Blocked Users Management Card (Google Play UGC Safety)
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Block, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Text(
+                        text = "الحسابات المحظورة (${blockedUsers.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (blockedUsers.isEmpty()) {
+                    Text(
+                        text = "لا توجد حسابات محظورة حالياً. يمكنك حظر أي مستخدم مسيء من داخل المحادثة المباشرة.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    blockedUsers.forEach { blocked ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = blocked.blockedUserName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (blocked.reason.isNotBlank()) {
+                                        Text(
+                                            text = blocked.reason,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                TextButton(
+                                    onClick = { onUnblockUser(blocked.blockedUserId) },
+                                    modifier = Modifier.testTag("unblock_user_${blocked.blockedUserId}")
+                                ) {
+                                    Text("إلغاء الحظر")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sign Out Button
+        OutlinedButton(
+            onClick = onSignOut,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("profile_sign_out_button")
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.Logout,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "تسجيل الخروج من الحساب",
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
@@ -697,7 +819,7 @@ private fun EditRichProfileDialog(
                         )
                     }
                 }
-                Text("الحالة الحالية (تيليجرام)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text("الحالة الحالية", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     statusPresets.forEach { (emoji, label) ->
                         FilterChip(

@@ -17,10 +17,13 @@ import com.example.data.local.AdCampaignEntity
 import com.example.data.local.AdNetworkSettings
 import com.example.data.local.AppearanceSettings
 import com.example.data.local.AuditLogEntity
+import com.example.data.local.BlockedUserEntity
 import com.example.data.local.CallLogEntity
 import com.example.data.local.ChannelEntity
 import com.example.data.local.ChannelPostEntity
 import com.example.data.local.ChatMessageEntity
+import com.example.data.local.ChatThreadSettingEntity
+import com.example.data.local.ContentReportEntity
 import com.example.data.local.DirectMessageEntity
 import com.example.data.local.DonationChannelEntity
 import com.example.data.local.DonationGoalSettings
@@ -33,9 +36,11 @@ import com.example.data.local.MeetingQuestionEntity
 import com.example.data.local.NotificationEntity
 import com.example.data.local.PasswordHasher
 import com.example.data.local.PollEntity
+import com.example.data.local.PostCommentEntity
 import com.example.data.local.RecordingEntity
 import com.example.data.local.SavedMessageEntity
 import com.example.data.local.SecuritySettings
+import com.example.data.local.SocialStoryEntity
 import com.example.data.local.SupportTicketEntity
 import com.example.data.local.ThemeMode
 import com.example.data.local.UserEntity
@@ -63,6 +68,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -194,6 +200,19 @@ class LiqaaViewModel(
         emptyList()
     )
 
+    val socialStories: StateFlow<List<SocialStoryEntity>> = repository.allSocialStories
+        .map { stories ->
+            val now = System.currentTimeMillis()
+            stories.filter { it.expiresAtMillis > now }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allPostComments: StateFlow<List<PostCommentEntity>> = repository.allPostComments.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
     private val _showProfileCenter = MutableStateFlow(false)
     val showProfileCenter: StateFlow<Boolean> = _showProfileCenter.asStateFlow()
 
@@ -262,6 +281,24 @@ class LiqaaViewModel(
         .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else repository.observeFollowerIds(u.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val blockedUsers: StateFlow<List<BlockedUserEntity>> = currentUser
+        .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else repository.observeBlockedUsers(u.id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val blockedUserIds: StateFlow<List<Long>> = currentUser
+        .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else repository.observeBlockedUserIds(u.id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val contentReports: StateFlow<List<ContentReportEntity>> = repository.allContentReports.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
+    val pendingReportsCount: StateFlow<Int> = contentReports
+        .map { list -> list.count { it.status == "قيد المراجعة" } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     val allUserDirectMessages: StateFlow<List<DirectMessageEntity>> = currentUser
         .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else repository.observeAllDirectMessagesForUser(u.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -269,6 +306,10 @@ class LiqaaViewModel(
     val unreadDirectMessagesCount: StateFlow<Int> = currentUser
         .flatMapLatest { u -> if (u == null) flowOf(0) else repository.observeUnreadDirectMessagesCount(u.id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val chatThreadSettings: StateFlow<List<ChatThreadSettingEntity>> = currentUser
+        .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else repository.observeChatThreadSettings(u.id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val callLogs: StateFlow<List<CallLogEntity>> = currentUser
         .flatMapLatest { u -> if (u == null) flowOf(emptyList()) else repository.observeCallLogsForUser(u.id) }
@@ -312,7 +353,7 @@ class LiqaaViewModel(
         0
     )
 
-    // Hybrid Microsoft Teams + Telegram Channels, Library Files & Recordings
+    // Channels, Groups, Library Files & Recordings
     val channels: StateFlow<List<ChannelEntity>> = repository.allChannels.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -321,6 +362,12 @@ class LiqaaViewModel(
 
     private val _selectedChannelId = MutableStateFlow<Long>(0L)
     val selectedChannelId: StateFlow<Long> = _selectedChannelId.asStateFlow()
+
+    private val _channelHubTargetTab = MutableStateFlow(0)
+    val channelHubTargetTab: StateFlow<Int> = _channelHubTargetTab.asStateFlow()
+
+    private val _openChannelRoomEvent = MutableStateFlow<Long?>(null)
+    val openChannelRoomEvent: StateFlow<Long?> = _openChannelRoomEvent.asStateFlow()
 
     val selectedChannelPosts: StateFlow<List<ChannelPostEntity>> = _selectedChannelId
         .flatMapLatest { cid ->
@@ -494,6 +541,13 @@ class LiqaaViewModel(
             if (firstChannel != null) {
                 _selectedChannelId.value = firstChannel.id
             }
+            repository.purgeExpiredDirectMessages()
+        }
+        viewModelScope.launch {
+            while (true) {
+                delay(15_000L)
+                repository.purgeExpiredDirectMessages()
+            }
         }
     }
 
@@ -535,13 +589,116 @@ class LiqaaViewModel(
                 }
             }
             launch {
-                cloudRepository.observeDirectMessages(uid).collect { /* updates sync counters */ }
+                var initialDmSnapshotProcessed = false
+                cloudRepository.observeDirectMessages(uid).collect { cloudDms ->
+                    val newlyIncoming = repository.mergeCloudDirectMessages(cloudDms, uid, localUser.id)
+                    if (!initialDmSnapshotProcessed) {
+                        initialDmSnapshotProcessed = true
+                        return@collect
+                    }
+                    val blockedIds = blockedUserIds.value
+                    val canNotify = notificationsEnabled.value
+                    newlyIncoming.forEach { incoming ->
+                        if (incoming.senderId in blockedIds) return@forEach
+                        if (incoming.messageType == "call" && !incoming.callRoomCode.isNullOrBlank()) {
+                            repository.addNotificationRecord(
+                                title = if (incoming.isVideoCall) "مكالمة فيديو واردة من ${incoming.senderName}" else "مكالمة صوتية واردة من ${incoming.senderName}",
+                                body = "اضغط للرد والانضمام إلى غرفة الاتصال (${incoming.callRoomCode})",
+                                roomCode = incoming.callRoomCode
+                            )
+                            if (canNotify) {
+                                NotificationHelper.showIncomingCallNotification(
+                                    context = getApplication(),
+                                    callerName = incoming.senderName,
+                                    roomCode = incoming.callRoomCode,
+                                    isVideo = incoming.isVideoCall
+                                )
+                            }
+                        } else if (_activeDirectChatPeerId.value != incoming.senderId) {
+                            val preview = when (incoming.messageType) {
+                                "voice" -> "🎤 رسالة صوتية جديدة"
+                                "file" -> "📎 ملف مرفق: ${incoming.attachedFileName ?: incoming.content}"
+                                else -> incoming.content.ifBlank { "رسالة جديدة" }
+                            }
+                            repository.addNotificationRecord(
+                                title = "رسالة جديدة من ${incoming.senderName}",
+                                body = preview,
+                                roomCode = null
+                            )
+                            if (canNotify) {
+                                NotificationHelper.showDirectMessageNotification(
+                                    context = getApplication(),
+                                    peerId = incoming.senderId,
+                                    senderName = incoming.senderName,
+                                    preview = preview
+                                )
+                            }
+                        }
+                    }
+                }
             }
             launch {
-                cloudRepository.observeUserSavedMessages(uid).collect { /* keeps saved bookmarks live */ }
+                cloudRepository.observeUserSavedMessages(uid).collect { cloudSaved ->
+                    repository.mergeCloudSavedMessages(cloudSaved, localUser.id)
+                }
             }
             launch {
-                cloudRepository.observeUserSupportTickets(uid).collect { /* keeps tickets live */ }
+                cloudRepository.observeUserSupportTickets(uid).collect { cloudTickets ->
+                    repository.mergeCloudSupportTickets(cloudTickets, localUser.id)
+                }
+            }
+            launch {
+                cloudRepository.observeCallLogs(uid).collect { cloudCalls ->
+                    repository.mergeCloudCallLogs(cloudCalls, uid, localUser.id)
+                }
+            }
+            launch {
+                combine(_selectedChannelId, channels) { chId, list ->
+                    list.firstOrNull { it.id == chId }
+                }.flatMapLatest { channel ->
+                    if (channel == null || channel.inviteCode.isBlank()) {
+                        flowOf(null to emptyList<com.example.data.cloud.CloudChannelPost>())
+                    } else {
+                        cloudRepository.observeChannelPosts(channel.inviteCode).map { posts ->
+                            channel to posts
+                        }
+                    }
+                }.collect { (channel, cloudPosts) ->
+                    if (channel != null && cloudPosts.isNotEmpty()) {
+                        repository.mergeCloudChannelPosts(channel.id, cloudPosts)
+                    }
+                }
+            }
+            launch {
+                combine(_selectedChannelId, channels, selectedChannelPosts) { chId, chList, posts ->
+                    val ch = chList.firstOrNull { it.id == chId }
+                    ch to posts.take(8)
+                }.flatMapLatest { (channel, recentPosts) ->
+                    if (channel == null || channel.inviteCode.isBlank() || recentPosts.isEmpty()) {
+                        flowOf(emptyList<Triple<Long, Long, List<com.example.data.cloud.CloudPostComment>>>())
+                    } else {
+                        val commentFlows = recentPosts.map { post ->
+                            cloudRepository.observePostComments(channel.inviteCode, post)
+                                .map { comments -> Triple(channel.id, post.id, comments) }
+                        }
+                        combine(commentFlows) { arr -> arr.toList() }
+                    }
+                }.collect { triples ->
+                    triples.forEach { (channelId, postId, cloudComments) ->
+                        if (cloudComments.isNotEmpty()) {
+                            repository.mergeCloudPostComments(channelId, postId, cloudComments)
+                        }
+                    }
+                }
+            }
+            launch {
+                while (true) {
+                    val meNow = currentUser.value ?: localUser
+                    val hideOnline = meNow.lastSeenVisibility == "لا أحد"
+                    repository.updateLocalUserPresence(meNow.id, isOnline = true, hideOnlineStatus = hideOnline)
+                    cloudRepository.updatePresenceHeartbeat(isOnline = true, hideOnlineStatus = hideOnline)
+                    delay(60_000L)
+                }
             }
             launch {
                 cloudRepository.observeCloudAdCampaigns().collect { cloudAds ->
@@ -562,6 +719,18 @@ class LiqaaViewModel(
                 cloudRepository.observeCloudOfficialWebUrl().collect { cloudUrl ->
                     if (!cloudUrl.isNullOrBlank()) {
                         repository.applyCloudOfficialWebUrl(cloudUrl)
+                    }
+                }
+            }
+            launch {
+                cloudRepository.observeCloudStories().collect { cloudStories ->
+                    repository.mergeCloudStories(cloudStories)
+                }
+            }
+            if (localUser.role == "مدير" || localUser.role == "مشرف") {
+                launch {
+                    cloudRepository.observeCloudContentReports().collect { cloudReports ->
+                        repository.mergeCloudContentReports(cloudReports)
                     }
                 }
             }
@@ -834,7 +1003,7 @@ class LiqaaViewModel(
         }
     }
 
-    // --- Channels & Telegram Features ---
+    // --- Channels & Community Features ---
 
     fun createChannel(
         name: String,
@@ -948,7 +1117,7 @@ class LiqaaViewModel(
         val user = currentUser.value
 
         if (channel?.isBroadcastOnly == true && user?.canBroadcastChannels != true && user?.role != "مدير") {
-            _snackbarMessage.value = "هذه قناة بث رسمية (على نمط تيليجرام) — النشر متاح للمشرفين والمدربين فقط"
+            _snackbarMessage.value = "هذه قناة بث رسمية — النشر متاح للمشرفين والمدربين فقط"
             return
         }
 
@@ -1006,7 +1175,7 @@ class LiqaaViewModel(
         }
     }
 
-    // Telegram-Style Voice Note Recording directly inside Channels
+    // Voice Note Recording directly inside Channels
     fun startChannelVoiceNote(): Boolean {
         val cid = _selectedChannelId.value
         val channel = channels.value.firstOrNull { it.id == cid }
@@ -1109,7 +1278,7 @@ class LiqaaViewModel(
         viewModelScope.launch { repository.likeChannelPost(postId) }
     }
 
-    // Telegram Saved Messages
+    // Personal Saved Messages
     fun bookmarkPostToSavedMessages(post: ChannelPostEntity, channelName: String) {
         val uid = currentUser.value?.id ?: return
         viewModelScope.launch {
@@ -1121,7 +1290,7 @@ class LiqaaViewModel(
                 attachedFileId = post.attachedFileId,
                 linkedRoomCode = post.linkedRoomCode
             )
-            _snackbarMessage.value = "تم الحفظ في الرسائل المحفوظة (تيليجرام)"
+            _snackbarMessage.value = "تم الحفظ في الرسائل المحفوظة"
         }
     }
 
@@ -1416,7 +1585,7 @@ class LiqaaViewModel(
         viewModelScope.launch {
             val meeting = repository.createOrScheduleMeeting(
                 title = title,
-                description = "اجتماع مرئي فوري عبر Jitsi Meet",
+                description = "اجتماع مرئي فوري مباشر",
                 category = category,
                 hostUserId = user?.id ?: 0L,
                 hostName = user?.fullName ?: "المضيف",
@@ -1536,7 +1705,7 @@ class LiqaaViewModel(
         viewModelScope.launch {
             emitAlert(
                 title = "تذكير فوري: ${meeting.title}",
-                body = "رمز الغرفة: ${meeting.roomCode} — اضغط للانضمام فوراً عبر Jitsi Meet.",
+                body = "رمز الغرفة: ${meeting.roomCode} — اضغط للانضمام فوراً إلى غرفة الاجتماع.",
                 roomCode = meeting.roomCode
             )
             _snackbarMessage.value = "تم إرسال إشعار التذكير الفوري"
@@ -2076,8 +2245,54 @@ class LiqaaViewModel(
         _activeDirectChatPeerId.value = peerUserId
         val myId = currentUser.value?.id ?: return
         viewModelScope.launch {
+            repository.purgeExpiredDirectMessages()
             repository.markConversationRead(myId, peerUserId)
         }
+    }
+
+    fun togglePinConversation(peerUserId: Long) {
+        val myId = currentUser.value?.id ?: return
+        viewModelScope.launch {
+            val nowPinned = repository.togglePinConversation(myId, peerUserId)
+            _snackbarMessage.value = if (nowPinned) "تم تثبيت المحادثة في الأعلى" else "تم إلغاء تثبيت المحادثة"
+        }
+    }
+
+    fun toggleArchiveConversation(peerUserId: Long) {
+        val myId = currentUser.value?.id ?: return
+        viewModelScope.launch {
+            val nowArchived = repository.toggleArchiveConversation(myId, peerUserId)
+            _snackbarMessage.value = if (nowArchived) "تم نقل المحادثة إلى المؤرشفة" else "تمت استعادة المحادثة من الأرشيف"
+        }
+    }
+
+    fun setConversationFolder(peerUserId: Long, folderTag: String) {
+        val myId = currentUser.value?.id ?: return
+        viewModelScope.launch {
+            repository.setConversationFolder(myId, peerUserId, folderTag)
+            _snackbarMessage.value = "تم نقل المحادثة إلى مجلد ($folderTag)"
+        }
+    }
+
+    fun setDisappearingTimer(peerUserId: Long, durationMillis: Long) {
+        val myId = currentUser.value?.id ?: return
+        viewModelScope.launch {
+            repository.setDisappearingTimer(myId, peerUserId, durationMillis)
+            val label = formatDisappearingDuration(durationMillis)
+            _snackbarMessage.value = if (durationMillis > 0L) {
+                "تم تفعيل الرسائل ذاتية الاختفاء بعد $label"
+            } else {
+                "تم إيقاف مؤقت الرسائل ذاتية الاختفاء"
+            }
+        }
+    }
+
+    private fun formatDisappearingDuration(durationMillis: Long): String = when (durationMillis) {
+        60_000L -> "دقيقة واحدة"
+        3_600_000L -> "ساعة واحدة"
+        86_400_000L -> "24 ساعة"
+        604_800_000L -> "7 أيام"
+        else -> "إيقاف"
     }
 
     fun closeDirectChat() {
@@ -2109,18 +2324,147 @@ class LiqaaViewModel(
         }
     }
 
-    fun sendDirectTextMessage(peer: UserEntity, text: String) {
+    fun sendDirectTextMessage(
+        peer: UserEntity,
+        text: String,
+        replyTo: DirectMessageEntity? = null
+    ) {
         val me = currentUser.value ?: return
         if (text.isBlank()) return
+        val replySnippet = replyTo?.let { "${it.senderName}: ${it.content.take(90)}" }
         viewModelScope.launch {
+            val expiresAt = repository.computeDisappearingExpiryMillis(me.id, peer.id)
             repository.sendDirectMessage(
                 senderId = me.id,
                 receiverId = peer.id,
                 senderName = me.fullName,
                 content = text,
-                messageType = "text"
+                messageType = "text",
+                replyToMessageId = replyTo?.id,
+                replyToSenderName = replyTo?.senderName,
+                replyToSnippet = replyTo?.content?.take(120),
+                expiresAtMillis = expiresAt
             )
             repository.markConversationRead(me.id, peer.id)
+            if (cloudRepository.currentUserOrNull() != null) {
+                val peerUid = peer.email.removePrefix("cloud_").substringBefore("@")
+                if (peerUid.isNotBlank()) {
+                    cloudRepository.sendDirectMessageToCloud(
+                        receiverUid = peerUid,
+                        senderName = me.fullName,
+                        content = text.trim(),
+                        messageType = "text",
+                        replyToSnippet = replySnippet,
+                        expiresAtMillis = expiresAt
+                    )
+                }
+            }
+        }
+    }
+
+    fun reactToDirectMessage(msg: DirectMessageEntity, emoji: String) {
+        viewModelScope.launch {
+            repository.reactToDirectMessage(msg, emoji)
+        }
+    }
+
+    fun editDirectMessage(msg: DirectMessageEntity, newContent: String) {
+        if (newContent.isBlank()) return
+        viewModelScope.launch {
+            repository.editDirectMessage(msg, newContent)
+            _snackbarMessage.value = "تم تعديل الرسالة"
+        }
+    }
+
+    fun blockUser(target: UserEntity, reason: String = "حظر بواسطة المستخدم") {
+        val me = currentUser.value ?: return
+        if (me.id == target.id) return
+        viewModelScope.launch {
+            repository.blockUser(me.id, target, reason)
+            if (_activeDirectChatPeerId.value == target.id) {
+                closeDirectChat()
+            }
+            if (cloudRepository.currentUserOrNull() != null) {
+                cloudRepository.syncBlockedUserToCloud(
+                    blockedUid = "u_${target.id}_${target.username}",
+                    blockedUserName = target.fullName,
+                    reason = reason
+                )
+            }
+            _snackbarMessage.value = "تم حظر ${target.fullName} وإخفاء محتواه من محادثاتك"
+        }
+    }
+
+    fun unblockUser(blockedUserId: Long) {
+        val me = currentUser.value ?: return
+        viewModelScope.launch {
+            val target = blockedUsers.value.firstOrNull { it.blockedUserId == blockedUserId }
+            repository.unblockUser(me.id, blockedUserId)
+            if (cloudRepository.currentUserOrNull() != null && target != null) {
+                cloudRepository.removeBlockedUserFromCloud("u_${target.blockedUserId}_${target.blockedUserHandle}")
+            }
+            _snackbarMessage.value = "تم إلغاء الحظر عن ${target?.blockedUserName ?: "المستخدم"}"
+        }
+    }
+
+    fun submitContentReport(
+        targetType: String,
+        targetId: Long,
+        targetOwnerName: String,
+        contentSnippet: String,
+        reason: String
+    ) {
+        val me = currentUser.value ?: return
+        viewModelScope.launch {
+            val created = repository.submitContentReport(
+                reporterUserId = me.id,
+                reporterName = me.fullName,
+                targetType = targetType,
+                targetId = targetId,
+                targetOwnerName = targetOwnerName,
+                contentSnippet = contentSnippet,
+                reason = reason
+            )
+            if (cloudRepository.currentUserOrNull() != null) {
+                cloudRepository.submitContentReportToCloud(created)
+            }
+            repository.recordAudit(
+                actorName = me.fullName,
+                actionTitle = "بلاغ عن محتوى ($targetType)",
+                details = "ضد $targetOwnerName — السبب: $reason",
+                category = "إشراف"
+            )
+            _snackbarMessage.value = "شكراً لك، تم إرسال البلاغ للإدارة لمراجعته واتخاذ الإجراء اللازم"
+        }
+    }
+
+    fun resolveContentReport(
+        report: ContentReportEntity,
+        newStatus: String,
+        adminNotes: String,
+        deleteTargetContent: Boolean
+    ) {
+        val actor = currentUser.value?.fullName ?: "المدير العام"
+        viewModelScope.launch {
+            repository.resolveContentReport(report, newStatus, adminNotes, deleteTargetContent)
+            repository.recordAudit(
+                actorName = actor,
+                actionTitle = "معالجة بلاغ محتوى ($newStatus)",
+                details = "${report.targetType} • ${report.targetOwnerName} (${if (deleteTargetContent) "تم حذف/تجميد الهدف" else "دون حذف"})",
+                category = "إشراف"
+            )
+            _snackbarMessage.value = if (deleteTargetContent) {
+                "تم حذف المحتوى المخالف وتحديث حالة البلاغ"
+            } else {
+                "تم تحديث حالة البلاغ إلى ($newStatus)"
+            }
+        }
+    }
+
+    fun deleteContentReport(reportId: Long) {
+        viewModelScope.launch {
+            repository.deleteContentReport(reportId)
+            _snackbarMessage.value = "تم حذف سجل البلاغ"
         }
     }
 
@@ -2142,15 +2486,31 @@ class LiqaaViewModel(
                     uploadedBy = me.fullName
                 )
                 val fileId = repository.addLibraryFile(fileEntity)
+                val expiresAt = repository.computeDisappearingExpiryMillis(me.id, peer.id)
+                val fileText = "أرسل ملفاً: ${info.fileName} (${info.fileType})"
                 repository.sendDirectMessage(
                     senderId = me.id,
                     receiverId = peer.id,
                     senderName = me.fullName,
-                    content = "أرسل ملفاً: ${info.fileName} (${info.fileType})",
+                    content = fileText,
                     messageType = "file",
                     attachedFileId = fileId,
-                    attachedFileName = info.fileName
+                    attachedFileName = info.fileName,
+                    expiresAtMillis = expiresAt
                 )
+                if (cloudRepository.currentUserOrNull() != null) {
+                    val peerUid = peer.email.removePrefix("cloud_").substringBefore("@")
+                    if (peerUid.isNotBlank()) {
+                        cloudRepository.sendDirectMessageToCloud(
+                            receiverUid = peerUid,
+                            senderName = me.fullName,
+                            content = fileText,
+                            messageType = "file",
+                            attachedFileName = info.fileName,
+                            expiresAtMillis = expiresAt
+                        )
+                    }
+                }
                 _snackbarMessage.value = "تم إرسال الملف إلى ${peer.fullName}"
             }.onFailure {
                 _snackbarMessage.value = "تعذر إرفاق الملف"
@@ -2189,15 +2549,30 @@ class LiqaaViewModel(
         val result = voiceNoteRecorder.stopRecording() ?: return
         val me = currentUser.value ?: return
         viewModelScope.launch {
+            val expiresAt = repository.computeDisappearingExpiryMillis(me.id, peer.id)
+            val voiceText = "رسالة صوتية خاصة (${result.durationSeconds} ثانية)"
             repository.sendDirectMessage(
                 senderId = me.id,
                 receiverId = peer.id,
                 senderName = me.fullName,
-                content = "رسالة صوتية خاصة (${result.durationSeconds} ثانية)",
+                content = voiceText,
                 messageType = "voice",
                 voiceNotePath = result.filePath,
-                voiceDurationSec = result.durationSeconds
+                voiceDurationSec = result.durationSeconds,
+                expiresAtMillis = expiresAt
             )
+            if (cloudRepository.currentUserOrNull() != null) {
+                val peerUid = peer.email.removePrefix("cloud_").substringBefore("@")
+                if (peerUid.isNotBlank()) {
+                    cloudRepository.sendDirectMessageToCloud(
+                        receiverUid = peerUid,
+                        senderName = me.fullName,
+                        content = voiceText,
+                        messageType = "voice",
+                        expiresAtMillis = expiresAt
+                    )
+                }
+            }
             _snackbarMessage.value = "تم إرسال الرسالة الصوتية"
         }
     }
@@ -2260,15 +2635,39 @@ class LiqaaViewModel(
                     status = "مباشرة"
                 )
             )
+            val callExpiresAt = repository.computeDisappearingExpiryMillis(me.id, peer.id)
+            val callText = if (isVideo) "بدأ مكالمة فيديو مباشرة — اضغط للانضمام فوراً" else "بدأ مكالمة صوتية مباشرة — اضغط للانضمام فوراً"
             repository.sendDirectMessage(
                 senderId = me.id,
                 receiverId = peer.id,
                 senderName = me.fullName,
-                content = if (isVideo) "بدأ مكالمة فيديو مباشرة — اضغط للانضمام فوراً" else "بدأ مكالمة صوتية مباشرة — اضغط للانضمام فوراً",
+                content = callText,
                 messageType = "call",
                 callRoomCode = meeting.roomCode,
-                isVideoCall = isVideo
+                isVideoCall = isVideo,
+                expiresAtMillis = callExpiresAt
             )
+            if (cloudRepository.currentUserOrNull() != null) {
+                val peerUid = peer.email.removePrefix("cloud_").substringBefore("@")
+                if (peerUid.isNotBlank()) {
+                    cloudRepository.sendDirectMessageToCloud(
+                        receiverUid = peerUid,
+                        senderName = me.fullName,
+                        content = callText,
+                        messageType = "call",
+                        callRoomCode = meeting.roomCode,
+                        videoCall = isVideo,
+                        expiresAtMillis = callExpiresAt
+                    )
+                    cloudRepository.syncCallLogToCloud(
+                        calleeUid = peerUid,
+                        callerName = me.fullName,
+                        calleeName = peer.fullName,
+                        roomCode = meeting.roomCode,
+                        videoCall = isVideo
+                    )
+                }
+            }
             emitAlert(
                 title = if (isVideo) "مكالمة فيديو مباشرة" else "مكالمة صوتية مباشرة",
                 body = "${me.fullName} يتصل بـ ${peer.fullName} • الرمز: ${meeting.roomCode}",
@@ -2282,6 +2681,97 @@ class LiqaaViewModel(
             )
             _activePreJoinConfig.value = config
             enterMeetingRoom(meeting, config)
+        }
+    }
+
+    fun forwardDirectMessageToPeer(msg: DirectMessageEntity, targetPeer: UserEntity) {
+        val me = currentUser.value ?: return
+        val forwardedBody = "↪️ مُعاد توجيهها من ${msg.senderName}:\n${msg.content}"
+        viewModelScope.launch {
+            val expiresAt = repository.computeDisappearingExpiryMillis(me.id, targetPeer.id)
+            repository.sendDirectMessage(
+                senderId = me.id,
+                receiverId = targetPeer.id,
+                senderName = me.fullName,
+                content = forwardedBody,
+                messageType = if (msg.messageType == "file") "file" else "text",
+                attachedFileId = msg.attachedFileId,
+                attachedFileName = msg.attachedFileName,
+                expiresAtMillis = expiresAt
+            )
+            if (cloudRepository.currentUserOrNull() != null) {
+                val peerUid = targetPeer.email.removePrefix("cloud_").substringBefore("@")
+                if (peerUid.isNotBlank()) {
+                    cloudRepository.sendDirectMessageToCloud(
+                        receiverUid = peerUid,
+                        senderName = me.fullName,
+                        content = forwardedBody,
+                        messageType = if (msg.messageType == "file") "file" else "text",
+                        attachedFileName = msg.attachedFileName,
+                        expiresAtMillis = expiresAt
+                    )
+                }
+            }
+            _snackbarMessage.value = "تمت إعادة توجيه الرسالة إلى ${targetPeer.fullName}"
+        }
+    }
+
+    fun forwardDirectMessageToSaved(msg: DirectMessageEntity) {
+        val me = currentUser.value ?: return
+        viewModelScope.launch {
+            repository.savePersonalBookmark(
+                userId = me.id,
+                title = "رسالة محفوظة من ${msg.senderName}",
+                content = msg.content.ifBlank { msg.attachedFileName ?: "مرفق" },
+                sourceLabel = "محادثة خاصة • ${msg.senderName}",
+                attachedFileId = msg.attachedFileId,
+                linkedRoomCode = msg.callRoomCode
+            )
+            if (cloudRepository.currentUserOrNull() != null) {
+                cloudRepository.saveBookmarkToCloud(
+                    SavedMessageEntity(
+                        userId = me.id,
+                        title = "رسالة محفوظة من ${msg.senderName}",
+                        content = msg.content.ifBlank { msg.attachedFileName ?: "مرفق" },
+                        sourceLabel = "محادثة خاصة • ${msg.senderName}",
+                        attachedFileId = msg.attachedFileId,
+                        linkedRoomCode = msg.callRoomCode
+                    )
+                )
+            }
+            _snackbarMessage.value = "تم حفظ الرسالة في «الرسائل المحفوظة»"
+        }
+    }
+
+    fun forwardChannelPostToPeer(post: ChannelPostEntity, channelName: String, targetPeer: UserEntity) {
+        val me = currentUser.value ?: return
+        val forwardedBody = "↪️ من قناة #$channelName (${post.authorName}):\n${post.content}"
+        viewModelScope.launch {
+            val expiresAt = repository.computeDisappearingExpiryMillis(me.id, targetPeer.id)
+            repository.sendDirectMessage(
+                senderId = me.id,
+                receiverId = targetPeer.id,
+                senderName = me.fullName,
+                content = forwardedBody,
+                messageType = if (post.attachedFileId != null) "file" else "text",
+                attachedFileId = post.attachedFileId,
+                attachedFileName = post.attachedFileName,
+                expiresAtMillis = expiresAt
+            )
+            if (cloudRepository.currentUserOrNull() != null) {
+                val peerUid = targetPeer.email.removePrefix("cloud_").substringBefore("@")
+                if (peerUid.isNotBlank()) {
+                    cloudRepository.sendDirectMessageToCloud(
+                        receiverUid = peerUid,
+                        senderName = me.fullName,
+                        content = forwardedBody,
+                        messageType = if (post.attachedFileId != null) "file" else "text",
+                        attachedFileName = post.attachedFileName,
+                        expiresAtMillis = expiresAt
+                    )
+                }
+            }
+            _snackbarMessage.value = "تم تحويل المنشور إلى ${targetPeer.fullName}"
         }
     }
 
@@ -2311,7 +2801,7 @@ class LiqaaViewModel(
         }
     }
 
-    // --- Telegram-Style Profile Center, Security, Appearance, Sessions & Support ---
+    // --- Profile Center, Security, Appearance, Sessions & Support ---
 
     fun openProfileCenter() {
         val u = currentUser.value
@@ -2779,6 +3269,137 @@ class LiqaaViewModel(
             _isAppLocked.value = false
             _snackbarMessage.value = "تم حذف حسابك وبياناتك الشخصية نهائياً وفق سياسة الخصوصية"
             onComplete()
+        }
+    }
+
+    // --- 24-Hour Social Stories & Channel Post Comments ---
+    fun publishSocialStory(caption: String, emoji: String, backgroundStyle: Int) {
+        if (caption.isBlank()) {
+            _snackbarMessage.value = "يرجى كتابة نص الحالة قبل النشر"
+            return
+        }
+        val user = currentUser.value
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val badge = user?.customLabel?.ifBlank { user.role } ?: "عضو"
+            val storyId = repository.publishSocialStory(
+                authorUserId = user?.id ?: 0L,
+                authorName = user?.fullName ?: "عضو مَدَى سَدْف",
+                authorAvatarColorIndex = user?.avatarColorIndex ?: 0,
+                authorBadge = badge,
+                caption = caption,
+                emoji = emoji,
+                backgroundStyle = backgroundStyle
+            )
+            if (cloudRepository.currentUserOrNull() != null) {
+                cloudRepository.publishStoryToCloud(
+                    SocialStoryEntity(
+                        id = storyId,
+                        authorUserId = user?.id ?: 0L,
+                        authorName = user?.fullName ?: "عضو مَدَى سَدْف",
+                        authorAvatarColorIndex = user?.avatarColorIndex ?: 0,
+                        authorBadge = badge,
+                        caption = caption.trim(),
+                        emoji = emoji.ifBlank { "✨" },
+                        backgroundStyle = backgroundStyle.coerceIn(0, 4),
+                        viewsCount = 1,
+                        likesCount = 0,
+                        createdAtMillis = now,
+                        expiresAtMillis = now + 24L * 60L * 60L * 1000L
+                    )
+                )
+            }
+            _snackbarMessage.value = "تم نشر حالتك اليومية (تبقى ظاهرة لمدة 24 ساعة)"
+        }
+    }
+
+    fun markStoryViewed(storyId: Long) {
+        viewModelScope.launch {
+            repository.markStoryViewed(storyId)
+        }
+    }
+
+    fun likeStory(storyId: Long) {
+        viewModelScope.launch {
+            repository.likeStory(storyId)
+        }
+    }
+
+    fun deleteSocialStory(storyId: Long) {
+        viewModelScope.launch {
+            repository.deleteStory(storyId)
+            _snackbarMessage.value = "تم حذف الحالة"
+        }
+    }
+
+    fun addPostComment(post: ChannelPostEntity, content: String) {
+        if (content.isBlank()) return
+        val user = currentUser.value
+        val channel = channels.value.firstOrNull { it.id == post.channelId }
+        viewModelScope.launch {
+            val role = user?.customLabel?.ifBlank { user.role } ?: "عضو"
+            val commentId = repository.addPostComment(
+                postId = post.id,
+                channelId = post.channelId,
+                authorUserId = user?.id ?: 0L,
+                authorName = user?.fullName ?: "عضو مَدَى سَدْف",
+                authorRole = role,
+                content = content
+            )
+            if (cloudRepository.currentUserOrNull() != null && channel != null && channel.inviteCode.isNotBlank()) {
+                cloudRepository.publishPostCommentToCloud(
+                    channelInviteCode = channel.inviteCode,
+                    post = post,
+                    comment = PostCommentEntity(
+                        id = commentId,
+                        postId = post.id,
+                        channelId = post.channelId,
+                        authorUserId = user?.id ?: 0L,
+                        authorName = user?.fullName ?: "عضو مَدَى سَدْف",
+                        authorRole = role,
+                        content = content.trim()
+                    )
+                )
+            }
+            _snackbarMessage.value = "تمت إضافة تعليقك"
+        }
+    }
+
+    fun deletePostComment(commentId: Long) {
+        viewModelScope.launch {
+            repository.deletePostComment(commentId)
+        }
+    }
+
+    fun openChannelFromExplore(channelId: Long) {
+        _channelHubTargetTab.value = 0
+        selectChannel(channelId)
+        _openChannelRoomEvent.value = channelId
+        selectTab(AppTab.CHANNELS)
+    }
+
+    fun openChannelsLibraryTab() {
+        _openChannelRoomEvent.value = null
+        _channelHubTargetTab.value = 1
+        selectTab(AppTab.CHANNELS)
+    }
+
+    fun setChannelHubTab(tabIndex: Int) {
+        _channelHubTargetTab.value = tabIndex
+    }
+
+    fun consumeOpenChannelRoomEvent() {
+        _openChannelRoomEvent.value = null
+    }
+
+    fun setAppForegroundPresence(isOnline: Boolean) {
+        val me = currentUser.value ?: return
+        val hideOnline = me.lastSeenVisibility == "لا أحد"
+        viewModelScope.launch {
+            repository.updateLocalUserPresence(me.id, isOnline = isOnline, hideOnlineStatus = hideOnline)
+            if (cloudRepository.currentUserOrNull() != null) {
+                cloudRepository.updatePresenceHeartbeat(isOnline = isOnline, hideOnlineStatus = hideOnline)
+            }
         }
     }
 

@@ -12,7 +12,7 @@
     <string name="action_create_meeting">إنشاء اجتماع جديد</string>
     <string name="action_create_meeting_sub">ابدأ غرفة فورية مع رابط فريد وصوت وفيديو عالي الجودة</string>
     <string name="action_join_meeting">الانضمام عبر رمز الغرفة</string>
-    <string name="action_join_meeting_sub">أدخل رمز الغرفة أو رابط Jitsi للدخول المباشر</string>
+    <string name="action_join_meeting_sub">أدخل رمز الغرفة أو رابط الاجتماع للدخول المباشر</string>
     <string name="action_schedule_meeting">جدولة اجتماع</string>
     <string name="action_schedule_meeting_sub">احجز موعداً تدريبياً أو اجتماعاً مع تذكير فوري</string>
 
@@ -37,5 +37,5 @@
 
     <!-- Web App Portal -->
     <string name="webapp_title">مَدَى سَدْف ويب — التطبيق الرسمي للمتصفح</string>
-    <string name="webapp_subtitle">افتح مَدَى سَدْف ويب من أي جهاز (آيفون، حاسوب، تابلت) وثبّته كتطبيق رسمي أسوة بتيليجرام ويب وواتساب ويب</string>
+    <string name="webapp_subtitle">افتح مَدَى سَدْف ويب من أي جهاز (آيفون، حاسوب، تابلت) وثبّته كتطبيق مستقل على شاشتك الرئيسية</string>
 </resources>

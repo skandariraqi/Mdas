@@ -31,11 +31,13 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -74,6 +76,7 @@ import com.example.data.local.ThemeMode
 import com.example.data.repository.LiqaaRepository
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.CreateMeetingDialog
+import com.example.ui.components.GlobalSearchDialog
 import com.example.ui.components.JoinMeetingDialog
 import com.example.ui.components.NotificationsSheet
 import com.example.ui.components.PostMeetingRecapDialog
@@ -146,6 +149,20 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (::viewModel.isInitialized) {
+            viewModel.setAppForegroundPresence(isOnline = true)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (::viewModel.isInitialized) {
+            viewModel.setAppForegroundPresence(isOnline = false)
+        }
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (viewModel.activeMeeting.value != null) {
@@ -169,9 +186,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
+        val openPeerId = intent?.getLongExtra(NotificationHelper.EXTRA_OPEN_PEER_ID, -1L) ?: -1L
+        if (openPeerId > 0L) {
+            viewModel.selectTab(AppTab.CONNECT)
+            viewModel.openDirectChat(openPeerId)
+            return
+        }
         val roomCode = intent?.getStringExtra(NotificationHelper.EXTRA_ROOM_CODE)
         if (!roomCode.isNullOrBlank()) {
-            viewModel.joinMeetingByCode(roomCode)
+            if (intent.hasExtra(NotificationHelper.EXTRA_CALL_IS_VIDEO)) {
+                val isVideo = intent.getBooleanExtra(NotificationHelper.EXTRA_CALL_IS_VIDEO, true)
+                viewModel.joinDirectCallRoom(roomCode, isVideo)
+            } else {
+                viewModel.joinMeetingByCode(roomCode)
+            }
             return
         }
         val uri = intent?.data ?: return
@@ -245,6 +273,8 @@ private fun LiqaaAppRoot(
     val channels by viewModel.channels.collectAsStateWithLifecycle()
     val selectedChannelId by viewModel.selectedChannelId.collectAsStateWithLifecycle()
     val selectedChannelPosts by viewModel.selectedChannelPosts.collectAsStateWithLifecycle()
+    val channelHubTargetTab by viewModel.channelHubTargetTab.collectAsStateWithLifecycle()
+    val openChannelRoomEvent by viewModel.openChannelRoomEvent.collectAsStateWithLifecycle()
     val libraryFiles by viewModel.libraryFiles.collectAsStateWithLifecycle()
     val recordings by viewModel.recordings.collectAsStateWithLifecycle()
     val savedMessages by viewModel.savedMessages.collectAsStateWithLifecycle()
@@ -287,12 +317,18 @@ private fun LiqaaAppRoot(
     val followerIds by viewModel.followerIds.collectAsStateWithLifecycle()
     val allUserDirectMessages by viewModel.allUserDirectMessages.collectAsStateWithLifecycle()
     val unreadDirectMessagesCount by viewModel.unreadDirectMessagesCount.collectAsStateWithLifecycle()
+    val chatThreadSettings by viewModel.chatThreadSettings.collectAsStateWithLifecycle()
     val callLogs by viewModel.callLogs.collectAsStateWithLifecycle()
     val activeDirectChatPeerId by viewModel.activeDirectChatPeerId.collectAsStateWithLifecycle()
     val activeDirectMessages by viewModel.activeDirectMessages.collectAsStateWithLifecycle()
     val playingDirectVoiceMsgId by viewModel.playingDirectVoiceMsgId.collectAsStateWithLifecycle()
     val isRecordingDirectVoice by viewModel.isRecordingDirectVoice.collectAsStateWithLifecycle()
     val directVoiceElapsedSec by viewModel.directVoiceElapsedSec.collectAsStateWithLifecycle()
+    val socialStories by viewModel.socialStories.collectAsStateWithLifecycle()
+    val allPostComments by viewModel.allPostComments.collectAsStateWithLifecycle()
+    val blockedUsers by viewModel.blockedUsers.collectAsStateWithLifecycle()
+    val blockedUserIds by viewModel.blockedUserIds.collectAsStateWithLifecycle()
+    val contentReports by viewModel.contentReports.collectAsStateWithLifecycle()
 
     LaunchedEffect(securitySettings.screenPrivacyEnabled) {
         onSetScreenPrivacy(securitySettings.screenPrivacyEnabled)
@@ -332,6 +368,11 @@ private fun LiqaaAppRoot(
     var showJoinDialog by remember { mutableStateOf(false) }
     var showScheduleDialog by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
+    var showGlobalSearch by remember { mutableStateOf(false) }
+    val forwardRecipients = remember(users, currentUser, blockedUserIds) {
+        val myId = currentUser?.id ?: -1L
+        users.filter { it.id != myId && it.isActive && it.isApproved && it.id !in blockedUserIds }
+    }
 
     LiqaaTheme(
         darkTheme = isDarkTheme,
@@ -449,6 +490,13 @@ private fun LiqaaAppRoot(
                             localSessionActive = false
                         }
                     },
+                    blockedUsers = blockedUsers,
+                    onUnblockUser = viewModel::unblockUser,
+                    onSignOut = {
+                        viewModel.closeProfileCenter()
+                        localSessionActive = false
+                        viewModel.signOut()
+                    },
                     onMessage = viewModel::showMessage
                 )
             }
@@ -521,6 +569,9 @@ private fun LiqaaAppRoot(
                     onAddDonationChannel = viewModel::addDonationChannel,
                     onToggleDonationChannelActive = viewModel::toggleDonationChannelActive,
                     onDeleteDonationChannel = viewModel::deleteDonationChannel,
+                    contentReports = contentReports,
+                    onResolveContentReport = viewModel::resolveContentReport,
+                    onDeleteContentReport = viewModel::deleteContentReport,
                     onMessage = viewModel::showMessage
                 )
             }
@@ -622,12 +673,41 @@ private fun LiqaaAppRoot(
                     onJoinCallRoom = { roomCode, isVideo ->
                         viewModel.joinDirectCallRoom(roomCode, isVideo)
                     },
-                    onSendText = { text -> viewModel.sendDirectTextMessage(activePeer, text) },
+                    onSendText = { text, replyTo -> viewModel.sendDirectTextMessage(activePeer, text, replyTo) },
                     onSendFileUri = { uri -> viewModel.sendDirectFileAttachment(activePeer, uri) },
                     onStartVoiceNote = { viewModel.startDirectVoiceNote(activePeer) },
                     onStopAndSendVoiceNote = { viewModel.stopAndSendDirectVoiceNote(activePeer) },
                     onTogglePlayVoice = viewModel::togglePlayDirectVoiceMessage,
                     onDeleteMessage = viewModel::deleteDirectMessage,
+                    onReactMessage = viewModel::reactToDirectMessage,
+                    onEditMessage = viewModel::editDirectMessage,
+                    onBlockPeer = { reason -> viewModel.blockUser(activePeer, reason) },
+                    onReportPeer = { reason ->
+                        viewModel.submitContentReport(
+                            targetType = "مستخدم",
+                            targetId = activePeer.id,
+                            targetOwnerName = activePeer.fullName,
+                            contentSnippet = if (activePeer.username.isNotBlank()) "@${activePeer.username}" else activePeer.email,
+                            reason = reason
+                        )
+                    },
+                    onReportMessage = { msg, reason ->
+                        viewModel.submitContentReport(
+                            targetType = "رسالة",
+                            targetId = msg.id,
+                            targetOwnerName = msg.senderName,
+                            contentSnippet = msg.content.ifBlank { msg.attachedFileName ?: "مرفق" },
+                            reason = reason
+                        )
+                    },
+                    threadSetting = chatThreadSettings.firstOrNull { it.peerId == activePeer.id },
+                    onTogglePin = { viewModel.togglePinConversation(activePeer.id) },
+                    onToggleArchive = { viewModel.toggleArchiveConversation(activePeer.id) },
+                    onSetFolder = { folder -> viewModel.setConversationFolder(activePeer.id, folder) },
+                    onSetDisappearingTimer = { dur -> viewModel.setDisappearingTimer(activePeer.id, dur) },
+                    forwardRecipients = forwardRecipients,
+                    onForwardMessageToPeer = viewModel::forwardDirectMessageToPeer,
+                    onForwardMessageToSaved = viewModel::forwardDirectMessageToSaved,
                     onMessage = viewModel::showMessage
                 )
             }
@@ -637,24 +717,24 @@ private fun LiqaaAppRoot(
                     Triple(AppTab.HOME, "الرئيسية", Icons.Filled.Home to Icons.Outlined.Home),
                     Triple(
                         AppTab.CONNECT,
-                        "التواصل",
+                        "الدردشة",
                         Icons.AutoMirrored.Filled.Chat to Icons.AutoMirrored.Outlined.Chat
                     ),
                     Triple(AppTab.CHANNELS, "القنوات", Icons.Filled.Forum to Icons.Outlined.Forum),
-                    Triple(AppTab.SCHEDULE, "الجدول", Icons.Filled.CalendarMonth to Icons.Outlined.CalendarMonth),
-                    Triple(AppTab.USERS, "الإدارة", Icons.Filled.People to Icons.Outlined.People)
+                    Triple(AppTab.SCHEDULE, "الاجتماعات", Icons.Filled.CalendarMonth to Icons.Outlined.CalendarMonth),
+                    Triple(AppTab.USERS, "حسابي", Icons.Filled.Person to Icons.Outlined.Person)
                 )
                 val railNavItems = listOf(
                     Triple(AppTab.HOME, "الرئيسية", Icons.Filled.Home to Icons.Outlined.Home),
                     Triple(
                         AppTab.CONNECT,
-                        "التواصل",
+                        "الدردشة",
                         Icons.AutoMirrored.Filled.Chat to Icons.AutoMirrored.Outlined.Chat
                     ),
                     Triple(AppTab.CHANNELS, "القنوات", Icons.Filled.Forum to Icons.Outlined.Forum),
-                    Triple(AppTab.SCHEDULE, "الجدول", Icons.Filled.CalendarMonth to Icons.Outlined.CalendarMonth),
+                    Triple(AppTab.SCHEDULE, "الاجتماعات", Icons.Filled.CalendarMonth to Icons.Outlined.CalendarMonth),
                     Triple(AppTab.WEBAPP, "الويب", Icons.Filled.Public to Icons.Outlined.Public),
-                    Triple(AppTab.USERS, "الإدارة", Icons.Filled.People to Icons.Outlined.People)
+                    Triple(AppTab.USERS, "حسابي", Icons.Filled.Person to Icons.Outlined.Person)
                 )
 
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -795,6 +875,29 @@ private fun LiqaaAppRoot(
                                         onAdClick = viewModel::recordAdClick,
                                         donationGoalSettings = donationGoalSettings,
                                         onOpenDonationsHub = viewModel::openDonationsHub,
+                                        stories = socialStories,
+                                        unreadChatsCount = unreadDirectMessagesCount,
+                                        channelsCount = channels.size,
+                                        onOpenConnectTab = { viewModel.selectTab(AppTab.CONNECT) },
+                                        onOpenChannelsTab = { viewModel.selectTab(AppTab.CHANNELS) },
+                                        onPublishStory = viewModel::publishSocialStory,
+                                        onMarkStoryViewed = viewModel::markStoryViewed,
+                                        onLikeStory = viewModel::likeStory,
+                                        onDeleteStory = viewModel::deleteSocialStory,
+                                        onReportStory = { story, reason ->
+                                            viewModel.submitContentReport(
+                                                targetType = "حالة",
+                                                targetId = story.id,
+                                                targetOwnerName = story.authorName,
+                                                contentSnippet = story.caption,
+                                                reason = reason
+                                            )
+                                        },
+                                        users = users,
+                                        directMessages = allUserDirectMessages,
+                                        blockedUserIds = blockedUserIds,
+                                        onOpenDirectChat = viewModel::openDirectChat,
+                                        onOpenGlobalSearch = { showGlobalSearch = true },
                                         onMessage = viewModel::showMessage
                                     )
 
@@ -819,6 +922,27 @@ private fun LiqaaAppRoot(
                                         },
                                         onDeleteCallLog = viewModel::deleteCallLog,
                                         onGoToCreateAccount = { viewModel.selectTab(AppTab.USERS) },
+                                        stories = socialStories,
+                                        publicChannels = channels,
+                                        blockedUserIds = blockedUserIds,
+                                        onPublishStory = viewModel::publishSocialStory,
+                                        onMarkStoryViewed = viewModel::markStoryViewed,
+                                        onLikeStory = viewModel::likeStory,
+                                        onDeleteStory = viewModel::deleteSocialStory,
+                                        onReportStory = { story, reason ->
+                                            viewModel.submitContentReport(
+                                                targetType = "حالة",
+                                                targetId = story.id,
+                                                targetOwnerName = story.authorName,
+                                                contentSnippet = story.caption,
+                                                reason = reason
+                                            )
+                                        },
+                                        onOpenChannelFromExplore = viewModel::openChannelFromExplore,
+                                        chatThreadSettings = chatThreadSettings,
+                                        onTogglePinThread = viewModel::togglePinConversation,
+                                        onToggleArchiveThread = viewModel::toggleArchiveConversation,
+                                        onSetThreadFolder = viewModel::setConversationFolder,
                                         onMessage = viewModel::showMessage
                                     )
 
@@ -827,6 +951,7 @@ private fun LiqaaAppRoot(
                                         channels = channels,
                                         selectedChannelId = selectedChannelId,
                                         channelPosts = selectedChannelPosts,
+                                        postComments = allPostComments,
                                         libraryFiles = libraryFiles,
                                         recordings = recordings,
                                         savedMessages = savedMessages,
@@ -842,6 +967,8 @@ private fun LiqaaAppRoot(
                                         onAddChannelPost = { text, silent, pinned ->
                                             viewModel.addChannelPost(text, isSilent = silent, isPinned = pinned)
                                         },
+                                        onAddPostComment = viewModel::addPostComment,
+                                        onDeletePostComment = viewModel::deletePostComment,
                                         onStartVoiceNote = viewModel::startChannelVoiceNote,
                                         onStopAndPublishVoiceNote = viewModel::stopAndPublishChannelVoiceNote,
                                         onTogglePlayVoicePost = viewModel::togglePlayVoicePost,
@@ -867,6 +994,21 @@ private fun LiqaaAppRoot(
                                         onDeleteLibraryFile = viewModel::deleteLibraryFile,
                                         onTogglePlayRecording = viewModel::togglePlayRecording,
                                         onDeleteRecording = viewModel::deleteRecording,
+                                        onReportPost = { post, reason ->
+                                            viewModel.submitContentReport(
+                                                targetType = "منشور",
+                                                targetId = post.id,
+                                                targetOwnerName = post.authorName,
+                                                contentSnippet = post.content.ifBlank { post.attachedFileName ?: "منشور" },
+                                                reason = reason
+                                            )
+                                        },
+                                        forwardRecipients = forwardRecipients,
+                                        onForwardPostToPeer = viewModel::forwardChannelPostToPeer,
+                                        requestedHubTab = channelHubTargetTab,
+                                        openChannelRoomId = openChannelRoomEvent,
+                                        onHubTabChanged = viewModel::setChannelHubTab,
+                                        onConsumeOpenChannelRoom = viewModel::consumeOpenChannelRoomEvent,
                                         onMessage = viewModel::showMessage
                                     )
 
@@ -893,41 +1035,94 @@ private fun LiqaaAppRoot(
                                         )
                                     }
 
-                                    AppTab.USERS -> UsersScreen(
-                                        currentUser = currentUser,
-                                        users = users,
-                                        themeMode = themeMode,
-                                        notificationsEnabled = notificationsEnabled,
-                                        onOpenAdminConsole = viewModel::openAdminConsole,
-                                        onOpenProfileCenter = viewModel::openProfileCenter,
-                                        onOpenWebInstallPortal = { viewModel.selectTab(AppTab.WEBAPP) },
-                                        onSetThemeMode = viewModel::setThemeMode,
-                                        onSetNotificationsEnabled = viewModel::setNotificationsEnabled,
-                                        onRegisterUser = { name, handle, email, phone, pass, role, dept, invite, done ->
-                                            viewModel.registerUser(
-                                                fullName = name,
-                                                username = handle,
-                                                email = email,
-                                                phone = phone,
-                                                password = pass,
-                                                role = role,
-                                                department = dept,
-                                                inviteCode = invite,
-                                                createdByAdmin = currentUser?.role == "مدير" || currentUser?.role == "مشرف",
-                                                switchImmediately = true,
-                                                onSuccess = done
-                                            )
-                                        },
-                                        onLoginUser = viewModel::loginUser,
-                                        onSignOut = {
-                                            localSessionActive = false
-                                            viewModel.signOut()
-                                        },
-                                        onUpdateProfile = viewModel::updateUserProfile,
-                                        onSwitchUser = viewModel::switchActiveUser,
-                                        onUpdateRole = viewModel::updateUserRole,
-                                        onDeleteUser = viewModel::deleteUser
-                                    )
+                                    AppTab.USERS -> if (activeUser != null) {
+                                        ProfileCenterScreen(
+                                            user = activeUser,
+                                            followingCount = followingIds.size,
+                                            followersCount = followerIds.size,
+                                            meetingsCount = meetings.size,
+                                            appearanceSettings = appearanceSettings,
+                                            securitySettings = securitySettings,
+                                            notificationsEnabled = notificationsEnabled,
+                                            activeSessions = activeSessions,
+                                            supportTickets = supportTickets,
+                                            snackbarHostState = snackbarHostState,
+                                            onClose = { viewModel.selectTab(AppTab.HOME) },
+                                            onUpdateExtendedProfile = viewModel::updateExtendedProfile,
+                                            onUpdatePrivacy = viewModel::updateUserPrivacy,
+                                            onUpdateTwoStep = viewModel::updateTwoStepVerification,
+                                            onRegenerateFingerprint = viewModel::regenerateEncryptionFingerprint,
+                                            onSetAppLockPin = viewModel::setAppLockPin,
+                                            onDisableAppLock = viewModel::disableAppLock,
+                                            onLockAppNow = viewModel::lockAppNow,
+                                            onToggleEncryptPrivateChats = viewModel::setEncryptPrivateChats,
+                                            onToggleScreenPrivacy = viewModel::setScreenPrivacyEnabled,
+                                            onTerminateSession = viewModel::terminateSession,
+                                            onTerminateOtherSessions = viewModel::terminateOtherSessions,
+                                            onSetThemeMode = viewModel::setThemeMode,
+                                            onSetPalette = viewModel::setAccentPalette,
+                                            onSetFontScale = viewModel::setFontScale,
+                                            onSetHighContrast = viewModel::setHighContrast,
+                                            onSetCompactDensity = viewModel::setCompactChatDensity,
+                                            onSetNotificationsEnabled = viewModel::setNotificationsEnabled,
+                                            onSubmitTicket = viewModel::submitSupportTicket,
+                                            onReplyTicket = viewModel::replySupportTicket,
+                                            onDeleteTicket = viewModel::deleteSupportTicket,
+                                            onOpenAdminConsole = viewModel::openAdminConsole,
+                                            onOpenWebInstallPortal = { viewModel.selectTab(AppTab.WEBAPP) },
+                                            onOpenDonationsHub = viewModel::openDonationsHub,
+                                            onDeleteAccountPermanently = {
+                                                viewModel.deleteCurrentAccountPermanently {
+                                                    firebaseUser = null
+                                                    localSessionActive = false
+                                                }
+                                            },
+                                            isEmbeddedTab = true,
+                                            blockedUsers = blockedUsers,
+                                            onUnblockUser = viewModel::unblockUser,
+                                            onSignOut = {
+                                                localSessionActive = false
+                                                viewModel.signOut()
+                                            },
+                                            onMessage = viewModel::showMessage
+                                        )
+                                    } else {
+                                        UsersScreen(
+                                            currentUser = currentUser,
+                                            users = users,
+                                            themeMode = themeMode,
+                                            notificationsEnabled = notificationsEnabled,
+                                            onOpenAdminConsole = viewModel::openAdminConsole,
+                                            onOpenProfileCenter = viewModel::openProfileCenter,
+                                            onOpenWebInstallPortal = { viewModel.selectTab(AppTab.WEBAPP) },
+                                            onSetThemeMode = viewModel::setThemeMode,
+                                            onSetNotificationsEnabled = viewModel::setNotificationsEnabled,
+                                            onRegisterUser = { name, handle, email, phone, pass, role, dept, invite, done ->
+                                                viewModel.registerUser(
+                                                    fullName = name,
+                                                    username = handle,
+                                                    email = email,
+                                                    phone = phone,
+                                                    password = pass,
+                                                    role = role,
+                                                    department = dept,
+                                                    inviteCode = invite,
+                                                    createdByAdmin = currentUser?.role == "مدير" || currentUser?.role == "مشرف",
+                                                    switchImmediately = true,
+                                                    onSuccess = done
+                                                )
+                                            },
+                                            onLoginUser = viewModel::loginUser,
+                                            onSignOut = {
+                                                localSessionActive = false
+                                                viewModel.signOut()
+                                            },
+                                            onUpdateProfile = viewModel::updateUserProfile,
+                                            onSwitchUser = viewModel::switchActiveUser,
+                                            onUpdateRole = viewModel::updateUserRole,
+                                            onDeleteUser = viewModel::deleteUser
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -973,6 +1168,23 @@ private fun LiqaaAppRoot(
                 onMarkAllRead = viewModel::markAllNotificationsRead,
                 onClearAll = viewModel::clearNotifications,
                 onJoinRoomCode = viewModel::joinMeetingByCode
+            )
+        }
+
+        if (showGlobalSearch) {
+            GlobalSearchDialog(
+                currentUserId = currentUser?.id ?: -1L,
+                users = users,
+                blockedUserIds = blockedUserIds,
+                directMessages = allUserDirectMessages,
+                channels = channels,
+                libraryFiles = libraryFiles,
+                meetings = meetings,
+                onOpenDirectChat = viewModel::openDirectChat,
+                onOpenChannel = viewModel::openChannelFromExplore,
+                onJoinMeeting = viewModel::joinScheduledMeeting,
+                onOpenChannelsLibraryTab = viewModel::openChannelsLibraryTab,
+                onDismiss = { showGlobalSearch = false }
             )
         }
 

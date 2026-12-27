@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.ChannelEntity
 import com.example.data.local.ChannelPostEntity
 import com.example.data.local.LibraryFileEntity
+import com.example.data.local.PostCommentEntity
 import com.example.data.local.RecordingEntity
 import com.example.data.local.SavedMessageEntity
 import com.example.data.local.UserEntity
@@ -68,6 +71,7 @@ fun ChannelsLibraryScreen(
     channels: List<ChannelEntity>,
     selectedChannelId: Long,
     channelPosts: List<ChannelPostEntity>,
+    postComments: List<PostCommentEntity> = emptyList(),
     libraryFiles: List<LibraryFileEntity>,
     recordings: List<RecordingEntity>,
     savedMessages: List<SavedMessageEntity>,
@@ -79,6 +83,8 @@ fun ChannelsLibraryScreen(
     onSelectChannel: (Long) -> Unit,
     onCreateChannel: (name: String, desc: String, category: String, isPrivate: Boolean, isBroadcastOnly: Boolean, slowModeSeconds: Int, folderTag: String) -> Unit,
     onAddChannelPost: (content: String, isSilent: Boolean, isPinned: Boolean) -> Unit,
+    onAddPostComment: (ChannelPostEntity, String) -> Unit = { _, _ -> },
+    onDeletePostComment: (Long) -> Unit = {},
     onStartVoiceNote: () -> Boolean,
     onStopAndPublishVoiceNote: (isSilent: Boolean) -> Unit,
     onTogglePlayVoicePost: (ChannelPostEntity) -> Unit,
@@ -96,23 +102,53 @@ fun ChannelsLibraryScreen(
     onDeleteLibraryFile: (LibraryFileEntity) -> Unit,
     onTogglePlayRecording: (RecordingEntity) -> Unit,
     onDeleteRecording: (RecordingEntity) -> Unit,
+    onReportPost: (ChannelPostEntity, String) -> Unit = { _, _ -> },
+    forwardRecipients: List<UserEntity> = emptyList(),
+    onForwardPostToPeer: (ChannelPostEntity, String, UserEntity) -> Unit = { _, _, _ -> },
+    requestedHubTab: Int = 0,
+    openChannelRoomId: Long? = null,
+    onHubTabChanged: (Int) -> Unit = {},
+    onConsumeOpenChannelRoom: () -> Unit = {},
     onMessage: (String) -> Unit
 ) {
-    // 0 = القنوات, 1 = المكتبة, 2 = التسجيلات, 3 = المحفوظات
-    var selectedHubTab by remember { mutableIntStateOf(0) }
+    // 0 = القنوات والمجموعات, 1 = المكتبة, 2 = التسجيلات, 3 = المحفوظات
+    var selectedHubTab by remember { mutableIntStateOf(requestedHubTab) }
     var selectedFolder by remember { mutableStateOf("الكل") }
+    var channelTypeFilter by remember { mutableStateOf("الكل") } // الكل | القنوات | المجموعات
     var isViewingChannelRoom by remember { mutableStateOf(false) }
     var showCreateChannelDialog by remember { mutableStateOf(false) }
     var showCreateSlidesDialog by remember { mutableStateOf(false) }
     var viewingFile by remember { mutableStateOf<LibraryFileEntity?>(null) }
 
+    LaunchedEffect(requestedHubTab) {
+        if (selectedHubTab != requestedHubTab) {
+            selectedHubTab = requestedHubTab
+            if (requestedHubTab != 0) isViewingChannelRoom = false
+        }
+    }
+
+    LaunchedEffect(openChannelRoomId) {
+        if (openChannelRoomId != null) {
+            selectedHubTab = 0
+            isViewingChannelRoom = true
+            onConsumeOpenChannelRoom()
+        }
+    }
+
     val folders = remember(channels) {
         val dynamic = channels.map { it.folderTag.ifBlank { it.category } }.distinct()
         listOf("الكل") + dynamic
     }
-    val filteredChannels = remember(channels, selectedFolder) {
-        if (selectedFolder == "الكل") channels
-        else channels.filter { it.folderTag == selectedFolder || it.category == selectedFolder }
+    val filteredChannels = remember(channels, selectedFolder, channelTypeFilter) {
+        channels.filter { ch ->
+            val matchesFolder = selectedFolder == "الكل" || ch.folderTag == selectedFolder || ch.category == selectedFolder
+            val matchesType = when (channelTypeFilter) {
+                "القنوات" -> ch.isBroadcastOnly
+                "المجموعات" -> !ch.isBroadcastOnly
+                else -> true
+            }
+            matchesFolder && matchesType
+        }
     }
     val activeChannel = channels.firstOrNull { it.id == selectedChannelId }
         ?: filteredChannels.firstOrNull()
@@ -120,6 +156,14 @@ fun ChannelsLibraryScreen(
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportFileUri(uri, activeChannel?.id ?: 0L, isViewingChannelRoom)
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             onImportFileUri(uri, activeChannel?.id ?: 0L, isViewingChannelRoom)
@@ -160,6 +204,7 @@ fun ChannelsLibraryScreen(
                 channel = activeChannel,
                 currentUser = currentUser,
                 posts = channelPosts,
+                postComments = postComments,
                 libraryFiles = libraryFiles,
                 playingVoicePostId = playingVoicePostId,
                 isRecordingVoiceNote = isRecordingVoiceNote,
@@ -169,8 +214,15 @@ fun ChannelsLibraryScreen(
                 onBack = { isViewingChannelRoom = false },
                 onStartMeetingInChannel = onStartMeetingInChannel,
                 onAddChannelPost = onAddChannelPost,
+                onAddPostComment = onAddPostComment,
+                onDeletePostComment = onDeletePostComment,
                 onRequestPickFile = {
                     openDocumentLauncher.launch(arrayOf("application/pdf", "image/*", "*/*"))
+                },
+                onRequestPickPhoto = {
+                    photoPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
                 },
                 onOpenCreateSlides = { showCreateSlidesDialog = true },
                 onRequestMicPermission = {
@@ -183,6 +235,9 @@ fun ChannelsLibraryScreen(
                 onReactPost = onReactPost,
                 onDeletePost = onDeletePost,
                 onBookmarkPost = onBookmarkPost,
+                onReportPost = onReportPost,
+                forwardRecipients = forwardRecipients,
+                onForwardPostToPeer = onForwardPostToPeer,
                 onJoinRoomCode = onJoinRoomCode,
                 onOpenAttachedFile = { file -> viewingFile = file },
                 onMessage = onMessage
@@ -213,12 +268,12 @@ fun ChannelsLibraryScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "القنوات والتعلّم",
+                                text = "القنوات والمجموعات",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "مساحات النقاش، الدروس، والمكتبة",
+                                text = "قنوات البث، مجموعات النقاش، والمكتبة",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -256,7 +311,10 @@ fun ChannelsLibraryScreen(
                                 },
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(20.dp))
-                                    .clickable { selectedHubTab = index }
+                                    .clickable {
+                                        selectedHubTab = index
+                                        onHubTabChanged(index)
+                                    }
                             ) {
                                 Text(
                                     text = label,
@@ -284,6 +342,42 @@ fun ChannelsLibraryScreen(
                                     .fillMaxWidth(),
                                 contentPadding = PaddingValues(vertical = 8.dp)
                             ) {
+                                // Broadcast Channels vs Interactive Groups Filter
+                                item {
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(listOf("الكل", "القنوات", "المجموعات")) { typeLabel ->
+                                            val isSelected = channelTypeFilter == typeLabel
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.primaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                                },
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .clickable { channelTypeFilter = typeLabel }
+                                                    .testTag("channel_type_filter_$typeLabel")
+                                            ) {
+                                                Text(
+                                                    text = typeLabel,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (isSelected) {
+                                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
                                 // Subtle Folder Filter Strip (only if multiple folders exist)
                                 if (folders.size > 2) {
                                     item {
@@ -394,6 +488,7 @@ fun ChannelsLibraryScreen(
                             channel = activeChannel,
                             currentUser = currentUser,
                             posts = channelPosts,
+                            postComments = postComments,
                             libraryFiles = libraryFiles,
                             playingVoicePostId = playingVoicePostId,
                             isRecordingVoiceNote = isRecordingVoiceNote,
@@ -403,8 +498,15 @@ fun ChannelsLibraryScreen(
                             onBack = {},
                             onStartMeetingInChannel = onStartMeetingInChannel,
                             onAddChannelPost = onAddChannelPost,
+                            onAddPostComment = onAddPostComment,
+                            onDeletePostComment = onDeletePostComment,
                             onRequestPickFile = {
                                 openDocumentLauncher.launch(arrayOf("application/pdf", "image/*", "*/*"))
+                            },
+                            onRequestPickPhoto = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
                             },
                             onOpenCreateSlides = { showCreateSlidesDialog = true },
                             onRequestMicPermission = {
@@ -417,6 +519,9 @@ fun ChannelsLibraryScreen(
                             onReactPost = onReactPost,
                             onDeletePost = onDeletePost,
                             onBookmarkPost = onBookmarkPost,
+                            onReportPost = onReportPost,
+                            forwardRecipients = forwardRecipients,
+                            onForwardPostToPeer = onForwardPostToPeer,
                             onJoinRoomCode = onJoinRoomCode,
                             onOpenAttachedFile = { file -> viewingFile = file },
                             onMessage = onMessage

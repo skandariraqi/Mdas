@@ -150,7 +150,7 @@ fun SecurityPrivacyTabContent(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("تشفير المحادثات الخاصة محلياً", fontWeight = FontWeight.SemiBold)
                         Text(
-                            "حماية الرسائل الخاصة ومفاتيح التحقق ببصمة مشفّرة مثل محادثات تيليجرام السرية.",
+                            "حماية الرسائل الخاصة ومفاتيح التحقق ببصمة مشفّرة لضمان أعلى مستويات الخصوصية.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -317,7 +317,7 @@ fun SecurityPrivacyTabContent(
             }
         }
 
-        // Granular Privacy Controls (Telegram-style)
+        // Granular Privacy Controls
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -683,7 +683,7 @@ fun AppearanceAccessibilityTabContent(
 
                 HorizontalDivider()
 
-                Text("لون السمة الأساسي (مثل سمات تيليجرام)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("لون السمة الأساسي", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)

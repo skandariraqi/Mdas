@@ -834,7 +834,7 @@ private fun MediaPermissionPrompt(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "اسمح للتطبيق باستخدام الكاميرا والميكروفون لتشغيل البث المرئي والصوتي والتسجيل داخل إطار Jitsi Meet.",
+            text = "اسمح للتطبيق باستخدام الكاميرا والميكروفون لتشغيل البث المرئي والصوتي والتسجيل داخل غرفة الاجتماع.",
             style = MaterialTheme.typography.bodyMedium,
             color = Color(0xFFCDE2DC)
         )

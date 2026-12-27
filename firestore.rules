@@ -267,7 +267,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'conversationKey', 'participantUids', 'senderUid', 'receiverUid',
           'senderName', 'content', 'messageType', 'attachedFileName',
-          'callRoomCode', 'videoCall', 'read', 'createdAt'
+          'callRoomCode', 'videoCall', 'read', 'replyToSnippet',
+          'reactionsSummary', 'edited', 'expiresAtMillis', 'createdAt'
         ])
         && isValidString(data.conversationKey, 3, 260)
         && data.participantUids is list && data.participantUids.size() == 2
@@ -280,7 +281,86 @@ service cloud.firestore {
         && isValidOptionalString(data, 'callRoomCode', 64)
         && data.videoCall is bool
         && data.read is bool
+        && isValidOptionalString(data, 'replyToSnippet', 300)
+        && isValidOptionalString(data, 'reactionsSummary', 500)
+        && (!('edited' in data) || data.edited is bool)
+        && (!('expiresAtMillis' in data) || (data.expiresAtMillis is int && data.expiresAtMillis >= 0))
         && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidSocialStory(data) {
+      return data.keys().hasAll([
+          'authorUid', 'authorName', 'authorAvatarColorIndex', 'authorBadge',
+          'caption', 'emoji', 'backgroundStyle', 'viewsCount', 'likesCount',
+          'expiresAtMillis', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'authorUid', 'authorName', 'authorAvatarColorIndex', 'authorBadge',
+          'caption', 'emoji', 'backgroundStyle', 'viewsCount', 'likesCount',
+          'expiresAtMillis', 'createdAt'
+        ])
+        && isValidString(data.authorUid, 1, 128)
+        && isValidString(data.authorName, 1, 120)
+        && data.authorAvatarColorIndex is int && data.authorAvatarColorIndex >= 0 && data.authorAvatarColorIndex <= 5
+        && isValidString(data.authorBadge, 0, 60)
+        && isValidString(data.caption, 1, 300)
+        && isValidString(data.emoji, 1, 16)
+        && data.backgroundStyle is int && data.backgroundStyle >= 0 && data.backgroundStyle <= 4
+        && data.viewsCount is int && data.viewsCount >= 0
+        && data.likesCount is int && data.likesCount >= 0
+        && data.expiresAtMillis is int && data.expiresAtMillis > 0
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPostComment(data) {
+      return data.keys().hasAll([
+          'channelId', 'postId', 'authorUid', 'authorName', 'authorRole', 'content', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'channelId', 'postId', 'authorUid', 'authorName', 'authorRole', 'content', 'createdAt'
+        ])
+        && isValidString(data.channelId, 1, 128)
+        && isValidString(data.postId, 1, 128)
+        && isValidString(data.authorUid, 1, 128)
+        && isValidString(data.authorName, 1, 120)
+        && isValidString(data.authorRole, 1, 60)
+        && isValidString(data.content, 1, 2000)
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBlockedUser(data) {
+      return data.keys().hasAll(['ownerUid', 'blockedUid', 'blockedUserName', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'blockedUid', 'blockedUserName', 'reason', 'createdAt'])
+        && isValidString(data.ownerUid, 1, 128)
+        && isValidString(data.blockedUid, 1, 128)
+        && data.ownerUid != data.blockedUid
+        && isValidString(data.blockedUserName, 1, 120)
+        && isValidOptionalString(data, 'reason', 300)
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidContentReport(data) {
+      return data.keys().hasAll([
+          'reporterUid', 'reporterName', 'targetType', 'targetId',
+          'targetOwnerName', 'contentSnippet', 'reason', 'status',
+          'adminNotes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterUid', 'reporterName', 'targetType', 'targetId',
+          'targetOwnerName', 'contentSnippet', 'reason', 'status',
+          'adminNotes', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.reporterUid, 1, 128)
+        && isValidString(data.reporterName, 1, 120)
+        && data.targetType in ['منشور', 'حالة', 'رسالة', 'مستخدم']
+        && isValidString(data.targetId, 1, 128)
+        && isValidString(data.targetOwnerName, 1, 120)
+        && isValidString(data.contentSnippet, 0, 500)
+        && isValidString(data.reason, 1, 300)
+        && data.status in ['قيد المراجعة', 'تم الحذف', 'تم التجاهل']
+        && isValidString(data.adminNotes, 0, 1000)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
     }
 
     function isValidFollow(data) {
@@ -416,6 +496,17 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt;
         allow delete: if isValidId(sessionId) && (isOwner(userId) || isAdmin());
       }
+
+      match /blocked_users/{blockId} {
+        allow get: if isValidId(blockId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(blockId)
+          && isOwner(userId)
+          && isValidBlockedUser(incoming())
+          && incoming().ownerUid == userId;
+        allow update: if false;
+        allow delete: if isValidId(blockId) && (isOwner(userId) || isAdmin());
+      }
     }
 
     // -----------------------------------------------------------------------
@@ -497,6 +588,22 @@ service cloud.firestore {
         allow delete: if isValidId(postId)
           && isSignedIn()
           && (existing().authorUid == request.auth.uid || isAdmin());
+
+        match /comments/{commentId} {
+          allow get: if isValidId(commentId) && isSignedIn() && canAccessChannel(channelId);
+          allow list: if isSignedIn() && canAccessChannel(channelId);
+          allow create: if isValidId(commentId)
+            && isSignedIn()
+            && canAccessChannel(channelId)
+            && isValidPostComment(incoming())
+            && incoming().channelId == channelId
+            && incoming().postId == postId
+            && incoming().authorUid == request.auth.uid;
+          allow update: if false;
+          allow delete: if isValidId(commentId)
+            && isSignedIn()
+            && (existing().authorUid == request.auth.uid || isAdmin());
+        }
       }
     }
 
@@ -529,7 +636,12 @@ service cloud.firestore {
         && incoming().participantUids == existing().participantUids
         && incoming().conversationKey == existing().conversationKey
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['read']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['reactionsSummary']) ||
+          (request.auth.uid == existing().senderUid &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['content', 'edited']))
+        );
       allow delete: if isValidId(messageId)
         && isSignedIn()
         && (existing().senderUid == request.auth.uid || isAdmin());
@@ -685,7 +797,7 @@ service cloud.firestore {
     }
 
     // -----------------------------------------------------------------------
-    // Official Web App Device Pairing Codes (Telegram/WhatsApp Web Style)
+    // Official Web App Device Pairing Codes
     // -----------------------------------------------------------------------
     function isValidWebPairing(data) {
       return data.keys().hasAll(['ownerUid', 'code', 'displayName', 'officialWebUrl', 'createdAt'])
@@ -712,6 +824,52 @@ service cloud.firestore {
         && isValidWebPairing(incoming())
         && incoming().ownerUid == existing().ownerUid;
       allow delete: if isValidId(codeId) && isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // -----------------------------------------------------------------------
+    // 24-Hour Social Stories (Cloud-Synced across Devices)
+    // -----------------------------------------------------------------------
+    match /stories/{storyId} {
+      allow get, list: if isSignedIn();
+      allow create: if isValidId(storyId)
+        && isSignedIn()
+        && isValidSocialStory(incoming())
+        && incoming().authorUid == request.auth.uid;
+      allow update: if isValidId(storyId)
+        && isSignedIn()
+        && isValidSocialStory(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          existing().authorUid == request.auth.uid ||
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'likesCount'])
+        );
+      allow delete: if isValidId(storyId)
+        && isSignedIn()
+        && (existing().authorUid == request.auth.uid || isAdmin());
+    }
+
+    // -----------------------------------------------------------------------
+    // Google Play UGC Content Moderation Reports (Admin Review Queue)
+    // -----------------------------------------------------------------------
+    match /content_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
+        existing().reporterUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(reportId)
+        && isSignedIn()
+        && isValidContentReport(incoming())
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'قيد المراجعة'
+        && incoming().adminNotes == '';
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidContentReport(incoming())
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(reportId) && isAdmin();
     }
   }
 }

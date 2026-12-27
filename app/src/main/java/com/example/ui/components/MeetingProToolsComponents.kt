@@ -619,7 +619,7 @@ fun ProToolsBottomSheet(
                 fontWeight = FontWeight.Bold
             )
 
-            // Quick Pro Controls (Zoom + Meet + Teams)
+            // Quick Pro Controls
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -677,7 +677,7 @@ fun ProToolsBottomSheet(
 
             HorizontalDivider()
 
-            // Breakout Rooms (Zoom & Teams)
+            // Breakout Rooms
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -749,7 +749,7 @@ fun ProToolsBottomSheet(
 
             HorizontalDivider()
 
-            // Room Passcode Lock (Zoom Security)
+            // Room Passcode Lock
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

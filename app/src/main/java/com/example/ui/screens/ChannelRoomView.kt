@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.AttachFile
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.filled.Slideshow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
@@ -64,6 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -88,9 +91,18 @@ import androidx.core.content.ContextCompat
 import com.example.data.local.ChannelEntity
 import com.example.data.local.ChannelPostEntity
 import com.example.data.local.LibraryFileEntity
+import com.example.data.local.PostCommentEntity
 import com.example.data.local.UserEntity
 import com.example.ui.components.copyTextToClipboard
 import com.example.ui.components.formatArabicDateTime
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import com.example.ui.components.ForwardMessageDialog
+import com.example.ui.components.ReportContentDialog
+import java.io.File
 import com.example.ui.theme.LiveRed
 
 private val QuickReactionEmojis = listOf("👍", "❤️", "🔥", "👏", "🎯")
@@ -101,6 +113,7 @@ internal fun ChannelRoomView(
     channel: ChannelEntity,
     currentUser: UserEntity?,
     posts: List<ChannelPostEntity>,
+    postComments: List<PostCommentEntity> = emptyList(),
     libraryFiles: List<LibraryFileEntity>,
     playingVoicePostId: Long?,
     isRecordingVoiceNote: Boolean,
@@ -110,7 +123,10 @@ internal fun ChannelRoomView(
     onBack: () -> Unit,
     onStartMeetingInChannel: (ChannelEntity) -> Unit,
     onAddChannelPost: (content: String, isSilent: Boolean, isPinned: Boolean) -> Unit,
+    onAddPostComment: (ChannelPostEntity, String) -> Unit = { _, _ -> },
+    onDeletePostComment: (Long) -> Unit = {},
     onRequestPickFile: () -> Unit,
+    onRequestPickPhoto: () -> Unit = {},
     onOpenCreateSlides: () -> Unit,
     onRequestMicPermission: () -> Unit,
     onStartVoiceNote: () -> Boolean,
@@ -120,6 +136,9 @@ internal fun ChannelRoomView(
     onReactPost: (ChannelPostEntity, String) -> Unit,
     onDeletePost: (ChannelPostEntity) -> Unit,
     onBookmarkPost: (ChannelPostEntity, String) -> Unit,
+    onReportPost: (ChannelPostEntity, String) -> Unit = { _, _ -> },
+    forwardRecipients: List<UserEntity> = emptyList(),
+    onForwardPostToPeer: (ChannelPostEntity, String, UserEntity) -> Unit = { _, _, _ -> },
     onJoinRoomCode: (String) -> Unit,
     onOpenAttachedFile: (LibraryFileEntity) -> Unit,
     onMessage: (String) -> Unit
@@ -134,6 +153,13 @@ internal fun ChannelRoomView(
     var silentPostMode by remember { mutableStateOf(false) }
     var pinOnPublish by remember { mutableStateOf(false) }
     var pinnedBannerIndex by remember(channel.id) { mutableIntStateOf(0) }
+    var activeCommentsPost by remember { mutableStateOf<ChannelPostEntity?>(null) }
+    var reportingPost by remember { mutableStateOf<ChannelPostEntity?>(null) }
+    var forwardingPost by remember { mutableStateOf<ChannelPostEntity?>(null) }
+
+    val commentsByPostId = remember(postComments) {
+        postComments.groupBy { it.postId }
+    }
 
     if (showBackButton) {
         BackHandler(onBack = onBack)
@@ -457,14 +483,23 @@ internal fun ChannelRoomView(
                 }
             } else {
                 items(filteredPosts, key = { it.id }) { post ->
+                    val postCommentCount = commentsByPostId[post.id]?.size ?: 0
+                    val attachedFile = post.attachedFileId?.let { fid ->
+                        libraryFiles.firstOrNull { it.id == fid }
+                    }
                     CleanChannelMessageCard(
                         post = post,
+                        attachedFile = attachedFile,
+                        commentsCount = postCommentCount,
                         isVoicePlaying = playingVoicePostId == post.id,
                         canModerate = canModerate,
                         onToggleVoicePlay = { onTogglePlayVoicePost(post) },
                         onReact = { emoji -> onReactPost(post, emoji) },
+                        onOpenComments = { activeCommentsPost = post },
                         onTogglePin = { onTogglePinPost(post) },
                         onBookmark = { onBookmarkPost(post, channel.name) },
+                        onForward = { forwardingPost = post },
+                        onReport = { reportingPost = post },
                         onDelete = { onDeletePost(post) },
                         onJoinRoom = onJoinRoomCode,
                         onOpenAttachedFile = { fileId ->
@@ -475,7 +510,7 @@ internal fun ChannelRoomView(
             }
         }
 
-        // 4. Sleek Fixed Bottom Composer Bar (Telegram / Teams Style!)
+        // 4. Sleek Fixed Bottom Composer Bar
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 2.dp,
@@ -588,6 +623,16 @@ internal fun ChannelRoomView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        IconButton(
+                            onClick = onRequestPickPhoto,
+                            modifier = Modifier.testTag("channel_photo_picker")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Image,
+                                contentDescription = "إرفاق صورة",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         IconButton(onClick = onRequestPickFile) {
                             Icon(
                                 imageVector = Icons.Default.AttachFile,
@@ -754,18 +799,187 @@ internal fun ChannelRoomView(
             }
         )
     }
+
+    val commentsTarget = activeCommentsPost
+    if (commentsTarget != null) {
+        PostCommentsDialog(
+            post = commentsTarget,
+            comments = commentsByPostId[commentsTarget.id].orEmpty(),
+            currentUserId = currentUser?.id ?: -1L,
+            canModerate = canModerate,
+            onAddComment = { text -> onAddPostComment(commentsTarget, text) },
+            onDeleteComment = onDeletePostComment,
+            onDismiss = { activeCommentsPost = null }
+        )
+    }
+
+    val reportTarget = reportingPost
+    if (reportTarget != null) {
+        ReportContentDialog(
+            targetTitle = "منشور في ${channel.name}",
+            onDismiss = { reportingPost = null },
+            onSubmit = { reason ->
+                reportingPost = null
+                onReportPost(reportTarget, reason)
+            }
+        )
+    }
+
+    val fwdTarget = forwardingPost
+    if (fwdTarget != null) {
+        ForwardMessageDialog(
+            previewText = fwdTarget.content.ifBlank { fwdTarget.attachedFileName ?: "منشور من ${channel.name}" },
+            recipients = forwardRecipients,
+            onForwardToUser = { recipient -> onForwardPostToPeer(fwdTarget, channel.name, recipient) },
+            onForwardToSaved = { onBookmarkPost(fwdTarget, channel.name) },
+            onDismiss = { forwardingPost = null }
+        )
+    }
+}
+
+@Composable
+private fun PostCommentsDialog(
+    post: ChannelPostEntity,
+    comments: List<PostCommentEntity>,
+    currentUserId: Long,
+    canModerate: Boolean,
+    onAddComment: (String) -> Unit,
+    onDeleteComment: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var draft by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("التعليقات والردود (${comments.size})", fontWeight = FontWeight.Bold)
+                Text(
+                    text = post.content.ifBlank { post.authorName },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (comments.isEmpty()) {
+                    Text(
+                        text = "لا توجد تعليقات بعد. كن أول من يشارك رأيه!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                    ) {
+                        items(comments, key = { it.id }) { comment ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = comment.authorName,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                text = formatArabicDateTime(comment.createdAtMillis),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(
+                                            text = comment.content,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    if (canModerate || comment.authorUserId == currentUserId) {
+                                        IconButton(onClick = { onDeleteComment(comment.id) }) {
+                                            Icon(
+                                                Icons.Default.DeleteOutline,
+                                                contentDescription = "حذف التعليق",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        placeholder = { Text("اكتب تعليقاً أو رداً...") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("post_comment_input")
+                    )
+                    FilledIconButton(
+                        onClick = {
+                            if (draft.isNotBlank()) {
+                                onAddComment(draft)
+                                draft = ""
+                            }
+                        },
+                        enabled = draft.isNotBlank(),
+                        modifier = Modifier.testTag("post_comment_send")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "إرسال التعليق")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("إغلاق") }
+        }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CleanChannelMessageCard(
     post: ChannelPostEntity,
+    attachedFile: LibraryFileEntity?,
+    commentsCount: Int,
     isVoicePlaying: Boolean,
     canModerate: Boolean,
     onToggleVoicePlay: () -> Unit,
     onReact: (String) -> Unit,
+    onOpenComments: () -> Unit,
     onTogglePin: () -> Unit,
     onBookmark: () -> Unit,
+    onForward: () -> Unit,
+    onReport: () -> Unit,
     onDelete: () -> Unit,
     onJoinRoom: (String) -> Unit,
     onOpenAttachedFile: (Long) -> Unit
@@ -873,6 +1087,22 @@ private fun CleanChannelMessageCard(
                                 onBookmark()
                             }
                         )
+                        DropdownMenuItem(
+                            text = { Text("إعادة توجيه المنشور") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null) },
+                            onClick = {
+                                showPostMenu = false
+                                onForward()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("الإبلاغ عن المنشور") },
+                            leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
+                            onClick = {
+                                showPostMenu = false
+                                onReport()
+                            }
+                        )
                         if (canModerate) {
                             DropdownMenuItem(
                                 text = { Text(if (post.isPinned) "إلغاء التثبيت" else "تثبيت الرسالة") },
@@ -950,8 +1180,24 @@ private fun CleanChannelMessageCard(
                 }
             }
 
-            // Inline Attachment
-            if (post.attachedFileId != null && !post.attachedFileName.isNullOrBlank()) {
+            // Inline Image or File Attachment
+            val isImageFile = attachedFile != null && (
+                attachedFile.mimeType.startsWith("image/", ignoreCase = true) ||
+                    attachedFile.fileType == "صورة"
+                )
+            if (isImageFile && attachedFile != null) {
+                AsyncImage(
+                    model = File(attachedFile.localPath),
+                    contentDescription = attachedFile.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 6.dp)
+                        .heightIn(min = 140.dp, max = 260.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onOpenAttachedFile(attachedFile.id) }
+                )
+            } else if (post.attachedFileId != null && !post.attachedFileName.isNullOrBlank()) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     shape = RoundedCornerShape(12.dp),
@@ -1076,6 +1322,69 @@ private fun CleanChannelMessageCard(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // Comments / Replies pill
+                    Surface(
+                        color = if (commentsCount > 0) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onOpenComments)
+                            .testTag("post_comments_btn_${post.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ChatBubbleOutline,
+                                contentDescription = "التعليقات",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (commentsCount > 0) "$commentsCount تعليق" else "تعليق",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    // Forward post pill
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onForward)
+                            .testTag("post_forward_btn_${post.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Forward,
+                                contentDescription = "إعادة توجيه",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "تحويل",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }

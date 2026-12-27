@@ -7,11 +7,14 @@ import com.example.data.local.AdNetworkSettings
 import com.example.data.local.AppDatabase
 import com.example.data.local.AppearanceSettings
 import com.example.data.local.AuditLogEntity
+import com.example.data.local.BlockedUserEntity
 import com.example.data.local.CallLogEntity
 import com.example.data.local.ChannelEntity
 import com.example.data.local.ChannelPostEntity
 import com.example.data.local.ChatCryptoHelper
 import com.example.data.local.ChatMessageEntity
+import com.example.data.local.ChatThreadSettingEntity
+import com.example.data.local.ContentReportEntity
 import com.example.data.local.DirectMessageEntity
 import com.example.data.local.DonationChannelEntity
 import com.example.data.local.DonationGoalSettings
@@ -24,10 +27,12 @@ import com.example.data.local.MeetingQuestionEntity
 import com.example.data.local.NotificationEntity
 import com.example.data.local.PasswordHasher
 import com.example.data.local.PollEntity
+import com.example.data.local.PostCommentEntity
 import com.example.data.local.PreferencesManager
 import com.example.data.local.RecordingEntity
 import com.example.data.local.SavedMessageEntity
 import com.example.data.local.SecuritySettings
+import com.example.data.local.SocialStoryEntity
 import com.example.data.local.SupportTicketEntity
 import com.example.data.local.ThemeMode
 import com.example.data.local.UserEntity
@@ -62,6 +67,11 @@ class LiqaaRepository(
     private val activeSessionDao = database.activeSessionDao()
     private val adCampaignDao = database.adCampaignDao()
     private val donationDao = database.donationDao()
+    private val socialStoryDao = database.socialStoryDao()
+    private val postCommentDao = database.postCommentDao()
+    private val blockedUserDao = database.blockedUserDao()
+    private val contentReportDao = database.contentReportDao()
+    private val chatThreadSettingDao = database.chatThreadSettingDao()
 
     val allUsers: Flow<List<UserEntity>> = userDao.observeAllUsers()
     val allMeetings: Flow<List<MeetingEntity>> = meetingDao.observeAllMeetings()
@@ -77,6 +87,9 @@ class LiqaaRepository(
     val allAdCampaigns: Flow<List<AdCampaignEntity>> = adCampaignDao.observeAllCampaigns()
     val allDonationChannels: Flow<List<DonationChannelEntity>> = donationDao.observeAllChannels()
     val allDonationPledges: Flow<List<DonationPledgeEntity>> = donationDao.observeAllPledges()
+    val allSocialStories: Flow<List<SocialStoryEntity>> = socialStoryDao.observeAllStories()
+    val allPostComments: Flow<List<PostCommentEntity>> = postCommentDao.observeAllComments()
+    val allContentReports: Flow<List<ContentReportEntity>> = contentReportDao.observeAllReports()
     val themeMode: Flow<ThemeMode> = preferencesManager.themeMode
     val appearanceSettings: Flow<AppearanceSettings> = preferencesManager.appearanceSettings
     val securitySettings: Flow<SecuritySettings> = preferencesManager.securitySettings
@@ -153,7 +166,7 @@ class LiqaaRepository(
             }
         }
 
-        // Seed default Teams + Telegram hybrid channels if none exist
+        // Seed default community channels if none exist
         if (channelDao.countChannels() == 0) {
             val announcementsId = channelDao.insertChannel(
                 ChannelEntity(
@@ -291,6 +304,42 @@ class LiqaaRepository(
                     externalLink = "https://ko-fi.com",
                     iconTag = "globe",
                     isActive = true
+                )
+            )
+        }
+
+        // Seed welcoming 24h Social Stories so the Stories strip feels alive right away
+        if (socialStoryDao.countStories() == 0) {
+            val now = System.currentTimeMillis()
+            val oneDay = 24L * 60L * 60L * 1000L
+            socialStoryDao.insertStory(
+                SocialStoryEntity(
+                    authorUserId = 1L,
+                    authorName = "مَدَى سَدْف",
+                    authorAvatarColorIndex = 0,
+                    authorBadge = "رسمي",
+                    caption = "أهلاً بكم في منصة مَدَى سَدْف الشاملة! تواصلوا مع أصدقائكم، شاركوا حالاتكم اليومية، انضموا للقنوات والمجتمعات، أو ابدؤوا اجتماعاً فورياً.",
+                    emoji = "✨",
+                    backgroundStyle = 0,
+                    viewsCount = 24,
+                    likesCount = 12,
+                    createdAtMillis = now - 25 * 60_000L,
+                    expiresAtMillis = now + oneDay
+                )
+            )
+            socialStoryDao.insertStory(
+                SocialStoryEntity(
+                    authorUserId = 1L,
+                    authorName = "المجتمعات",
+                    authorAvatarColorIndex = 1,
+                    authorBadge = "استكشاف",
+                    caption = "جديد: يمكنك الآن إضافة تعليقات وردود متسلسلة على منشورات القنوات وإرسال الملصقات والصور في الدردشات المباشرة!",
+                    emoji = "💬",
+                    backgroundStyle = 1,
+                    viewsCount = 18,
+                    likesCount = 9,
+                    createdAtMillis = now - 60 * 60_000L,
+                    expiresAtMillis = now + oneDay
                 )
             )
         }
@@ -461,7 +510,7 @@ class LiqaaRepository(
         preferencesManager.updateWorkspacePolicies(policies)
     }
 
-    // --- Telegram-Style Revocable Invite Links ---
+    // --- Revocable Invite Links ---
 
     fun generateInviteCode(prefix: String = "INV"): String {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -750,7 +799,7 @@ class LiqaaRepository(
     suspend fun setNotificationsEnabled(enabled: Boolean) =
         preferencesManager.setNotificationsEnabled(enabled)
 
-    // --- Channels (Teams + Telegram Hybrid) ---
+    // --- Channels & Groups ---
 
     suspend fun createChannel(
         name: String,
@@ -838,7 +887,7 @@ class LiqaaRepository(
 
     suspend fun deleteChannelPost(postId: Long) = channelPostDao.deletePostById(postId)
 
-    // --- Telegram Saved Messages ---
+    // --- Personal Saved Messages ---
 
     suspend fun savePersonalBookmark(
         userId: Long,
@@ -911,6 +960,73 @@ class LiqaaRepository(
     fun observeUnreadDirectMessagesCount(userId: Long): Flow<Int> =
         directMessageDao.observeUnreadCountForUser(userId)
 
+    fun observeChatThreadSettings(userId: Long): Flow<List<ChatThreadSettingEntity>> =
+        chatThreadSettingDao.observeSettingsForUser(userId)
+
+    suspend fun getChatThreadSetting(userId: Long, peerId: Long): ChatThreadSettingEntity? =
+        chatThreadSettingDao.getSetting(userId, peerId)
+
+    suspend fun computeDisappearingExpiryMillis(userId: Long, peerId: Long): Long {
+        val setting = chatThreadSettingDao.getSetting(userId, peerId) ?: return 0L
+        return if (setting.disappearingDurationMillis > 0L) {
+            System.currentTimeMillis() + setting.disappearingDurationMillis
+        } else {
+            0L
+        }
+    }
+
+    suspend fun togglePinConversation(userId: Long, peerId: Long): Boolean {
+        val current = chatThreadSettingDao.getSetting(userId, peerId)
+        val nextPinned = !(current?.isPinned ?: false)
+        chatThreadSettingDao.upsertSetting(
+            (current ?: ChatThreadSettingEntity(userId = userId, peerId = peerId)).copy(
+                isPinned = nextPinned,
+                isArchived = if (nextPinned) false else (current?.isArchived ?: false),
+                updatedAtMillis = System.currentTimeMillis()
+            )
+        )
+        return nextPinned
+    }
+
+    suspend fun toggleArchiveConversation(userId: Long, peerId: Long): Boolean {
+        val current = chatThreadSettingDao.getSetting(userId, peerId)
+        val nextArchived = !(current?.isArchived ?: false)
+        chatThreadSettingDao.upsertSetting(
+            (current ?: ChatThreadSettingEntity(userId = userId, peerId = peerId)).copy(
+                isArchived = nextArchived,
+                isPinned = if (nextArchived) false else (current?.isPinned ?: false),
+                updatedAtMillis = System.currentTimeMillis()
+            )
+        )
+        return nextArchived
+    }
+
+    suspend fun setConversationFolder(userId: Long, peerId: Long, folderTag: String) {
+        val normalized = if (folderTag in listOf("عام", "الأصدقاء", "العمل")) folderTag else "عام"
+        val current = chatThreadSettingDao.getSetting(userId, peerId)
+        chatThreadSettingDao.upsertSetting(
+            (current ?: ChatThreadSettingEntity(userId = userId, peerId = peerId)).copy(
+                folderTag = normalized,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun setDisappearingTimer(userId: Long, peerId: Long, durationMillis: Long) {
+        val safeDuration = durationMillis.coerceAtLeast(0L)
+        val current = chatThreadSettingDao.getSetting(userId, peerId)
+        chatThreadSettingDao.upsertSetting(
+            (current ?: ChatThreadSettingEntity(userId = userId, peerId = peerId)).copy(
+                disappearingDurationMillis = safeDuration,
+                updatedAtMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun purgeExpiredDirectMessages() {
+        directMessageDao.deleteExpiredMessages(System.currentTimeMillis())
+    }
+
     suspend fun sendDirectMessage(
         senderId: Long,
         receiverId: Long,
@@ -922,9 +1038,14 @@ class LiqaaRepository(
         attachedFileId: Long? = null,
         attachedFileName: String? = null,
         callRoomCode: String? = null,
-        isVideoCall: Boolean = false
+        isVideoCall: Boolean = false,
+        replyToMessageId: Long? = null,
+        replyToSenderName: String? = null,
+        replyToSnippet: String? = null,
+        expiresAtMillis: Long? = null
     ): Long {
         val key = buildConversationKey(senderId, receiverId)
+        val resolvedExpiry = expiresAtMillis ?: computeDisappearingExpiryMillis(senderId, receiverId)
         return directMessageDao.insertMessage(
             DirectMessageEntity(
                 conversationKey = key,
@@ -939,9 +1060,34 @@ class LiqaaRepository(
                 attachedFileName = attachedFileName,
                 callRoomCode = callRoomCode,
                 isVideoCall = isVideoCall,
-                isRead = senderId == receiverId
+                isRead = senderId == receiverId,
+                replyToMessageId = replyToMessageId,
+                replyToSenderName = replyToSenderName,
+                replyToSnippet = replyToSnippet?.take(140),
+                expiresAtMillis = resolvedExpiry
             )
         )
+    }
+
+    suspend fun reactToDirectMessage(msg: DirectMessageEntity, emoji: String) {
+        val map = LinkedHashMap<String, Int>()
+        if (msg.reactionsSummary.isNotBlank()) {
+            msg.reactionsSummary.split("|").forEach { entry ->
+                val parts = entry.split(":")
+                if (parts.size == 2) {
+                    map[parts[0]] = parts[1].toIntOrNull() ?: 0
+                }
+            }
+        }
+        map[emoji] = (map[emoji] ?: 0) + 1
+        val serialized = map.entries.joinToString("|") { "${it.key}:${it.value}" }
+        directMessageDao.updateMessage(msg.copy(reactionsSummary = serialized))
+    }
+
+    suspend fun editDirectMessage(msg: DirectMessageEntity, newContent: String) {
+        val trimmed = newContent.trim()
+        if (trimmed.isBlank()) return
+        directMessageDao.updateMessage(msg.copy(content = trimmed, isEdited = true))
     }
 
     suspend fun markConversationRead(userId: Long, peerId: Long) {
@@ -950,6 +1096,84 @@ class LiqaaRepository(
 
     suspend fun deleteDirectMessage(id: Long) = directMessageDao.deleteMessageById(id)
 
+    suspend fun mergeCloudDirectMessages(
+        cloudMessages: List<com.example.data.cloud.CloudDirectMessage>,
+        myUid: String,
+        myLocalUserId: Long
+    ): List<DirectMessageEntity> {
+        if (myLocalUserId <= 0L || cloudMessages.isEmpty()) return emptyList()
+        val now = System.currentTimeMillis()
+        directMessageDao.deleteExpiredMessages(now)
+
+        val localUsers = userDao.observeAllUsers().first().toMutableList()
+        val existingMessages = directMessageDao.observeAllForUser(myLocalUserId).first()
+        val existingFingerprints = existingMessages.map {
+            "${it.senderId}|${it.receiverId}|${it.messageType}|${it.content.trim()}|${it.callRoomCode.orEmpty()}"
+        }.toMutableSet()
+
+        suspend fun resolveLocalUserId(uid: String, fallbackName: String): Long {
+            if (uid == myUid) return myLocalUserId
+            val syntheticEmail = "cloud_${uid.take(24).lowercase()}@liqaa.cloud"
+            val matched = localUsers.firstOrNull { u ->
+                u.email.equals(syntheticEmail, ignoreCase = true) ||
+                    u.email.removePrefix("cloud_").substringBefore("@").equals(uid, ignoreCase = true)
+            }
+            if (matched != null) return matched.id
+            val salt = PasswordHasher.generateSalt()
+            val createdId = userDao.insertUser(
+                UserEntity(
+                    fullName = fallbackName.ifBlank { "عضو مَدَى سَدْف" },
+                    username = "u_${uid.take(10).lowercase()}",
+                    email = syntheticEmail,
+                    phone = "",
+                    passwordHash = PasswordHasher.hashPassword(uid.take(16).ifBlank { "cloud_dm" }, salt),
+                    passwordSalt = salt,
+                    role = "مشارك",
+                    department = "أعضاء مَدَى سَدْف",
+                    avatarColorIndex = (uid.hashCode() and 0x7FFFFFFF) % 6,
+                    statusEmoji = "🟢",
+                    statusText = "متصل عبر السحابة"
+                )
+            )
+            userDao.getUserById(createdId)?.let { localUsers.add(it) }
+            return createdId
+        }
+
+        val newlyInsertedIncoming = mutableListOf<DirectMessageEntity>()
+        cloudMessages.forEach { cm ->
+            if (cm.expiresAtMillis > 0L && cm.expiresAtMillis <= now) return@forEach
+            if (cm.senderUid.isBlank() || cm.receiverUid.isBlank()) return@forEach
+            val senderLocalId = resolveLocalUserId(cm.senderUid, cm.senderName)
+            val receiverLocalId = resolveLocalUserId(cm.receiverUid, "عضو مَدَى سَدْف")
+            val fingerprint = "$senderLocalId|$receiverLocalId|${cm.messageType}|${cm.content.trim()}|${cm.callRoomCode.orEmpty()}"
+            if (fingerprint in existingFingerprints) return@forEach
+            existingFingerprints.add(fingerprint)
+
+            val entity = DirectMessageEntity(
+                conversationKey = buildConversationKey(senderLocalId, receiverLocalId),
+                senderId = senderLocalId,
+                receiverId = receiverLocalId,
+                senderName = cm.senderName.ifBlank { "عضو مَدَى سَدْف" },
+                content = cm.content.trim(),
+                messageType = cm.messageType.ifBlank { "text" },
+                attachedFileName = cm.attachedFileName,
+                callRoomCode = cm.callRoomCode,
+                isVideoCall = cm.videoCall,
+                isRead = cm.read || senderLocalId == myLocalUserId,
+                replyToSnippet = cm.replyToSnippet?.take(140),
+                reactionsSummary = cm.reactionsSummary.orEmpty(),
+                isEdited = cm.edited,
+                expiresAtMillis = cm.expiresAtMillis,
+                createdAtMillis = cm.createdAt?.toDate()?.time ?: now
+            )
+            val insertedId = directMessageDao.insertMessage(entity)
+            if (senderLocalId != myLocalUserId && receiverLocalId == myLocalUserId) {
+                newlyInsertedIncoming.add(entity.copy(id = insertedId))
+            }
+        }
+        return newlyInsertedIncoming
+    }
+
     fun observeCallLogsForUser(userId: Long): Flow<List<CallLogEntity>> =
         callLogDao.observeCallsForUser(userId)
 
@@ -957,7 +1181,7 @@ class LiqaaRepository(
 
     suspend fun deleteCallLog(id: Long) = callLogDao.deleteCallById(id)
 
-    // --- Telegram-Style Profile, Privacy, Security, Appearance, Sessions & Support ---
+    // --- Profile, Privacy, Security, Appearance, Sessions & Support ---
 
     suspend fun updateExtendedUserProfile(
         user: UserEntity,
@@ -1250,33 +1474,70 @@ class LiqaaRepository(
 
     suspend fun mergeCloudPublicProfiles(profiles: List<com.example.data.cloud.CloudPublicProfile>) {
         val localUsers = userDao.observeAllUsers().first()
-        val existingUsernames = localUsers.map { it.username.lowercase() }.toSet()
-        val existingEmails = localUsers.map { it.email.lowercase() }.toSet()
+        val byEmail = localUsers.associateBy { it.email.lowercase() }.toMutableMap()
+        val byUsername = localUsers.filter { it.username.isNotBlank() }.associateBy { it.username.lowercase() }.toMutableMap()
         profiles.forEach { p ->
             if (p.uid.isBlank() || p.fullName.isBlank()) return@forEach
             val syntheticEmail = "cloud_${p.uid.take(24).lowercase()}@liqaa.cloud"
             val handle = p.username.lowercase()
-            if (syntheticEmail !in existingEmails && (handle.isBlank() || handle !in existingUsernames)) {
+            val existing = byEmail[syntheticEmail] ?: if (handle.isNotBlank()) byUsername[handle] else null
+            if (existing == null) {
                 val salt = PasswordHasher.generateSalt()
                 val hash = PasswordHasher.hashPassword(p.uid.take(16), salt)
-                userDao.insertUser(
-                    UserEntity(
-                        fullName = p.fullName,
-                        username = handle.ifBlank { "u_${p.uid.take(6)}" },
-                        email = syntheticEmail,
-                        bio = p.bio,
-                        passwordHash = hash,
-                        passwordSalt = salt,
-                        role = p.role.ifBlank { "مشارك" },
-                        department = p.department.ifBlank { "أعضاء مَدَى سَدْف" },
-                        avatarColorIndex = p.avatarColorIndex.coerceIn(0, 5),
-                        isActive = p.active,
-                        isApproved = true,
-                        statusEmoji = p.statusEmoji.ifBlank { "🟢" },
-                        statusText = p.statusText.ifBlank { "متصل عبر السحابة" },
-                        customLabel = p.customLabel
-                    )
+                val inserted = UserEntity(
+                    fullName = p.fullName,
+                    username = handle.ifBlank { "u_${p.uid.take(6)}" },
+                    email = syntheticEmail,
+                    bio = p.bio,
+                    passwordHash = hash,
+                    passwordSalt = salt,
+                    role = p.role.ifBlank { "مشارك" },
+                    department = p.department.ifBlank { "أعضاء مَدَى سَدْف" },
+                    avatarColorIndex = p.avatarColorIndex.coerceIn(0, 5),
+                    isActive = p.active,
+                    isApproved = true,
+                    statusEmoji = p.statusEmoji.ifBlank { "🟢" },
+                    statusText = p.statusText.ifBlank { "متصل الآن" },
+                    customLabel = p.customLabel
                 )
+                userDao.insertUser(inserted)
+                byEmail[syntheticEmail] = inserted
+                if (inserted.username.isNotBlank()) byUsername[inserted.username.lowercase()] = inserted
+            } else {
+                val nextEmoji = p.statusEmoji.ifBlank { existing.statusEmoji }
+                val nextText = p.statusText.ifBlank { existing.statusText }
+                val nextName = p.fullName.ifBlank { existing.fullName }
+                val nextBio = p.bio.ifBlank { existing.bio }
+                val nextDept = p.department.ifBlank { existing.department }
+                val nextLabel = p.customLabel.ifBlank { existing.customLabel }
+                val nextRole = p.role.ifBlank { existing.role }
+                val nextAvatar = p.avatarColorIndex.coerceIn(0, 5)
+                if (
+                    existing.statusEmoji != nextEmoji ||
+                    existing.statusText != nextText ||
+                    existing.fullName != nextName ||
+                    existing.bio != nextBio ||
+                    existing.department != nextDept ||
+                    existing.customLabel != nextLabel ||
+                    existing.role != nextRole ||
+                    existing.avatarColorIndex != nextAvatar ||
+                    existing.isActive != p.active
+                ) {
+                    val updated = existing.copy(
+                        fullName = nextName,
+                        bio = nextBio,
+                        department = nextDept,
+                        role = nextRole,
+                        avatarColorIndex = nextAvatar,
+                        isActive = p.active,
+                        statusEmoji = nextEmoji,
+                        statusText = nextText,
+                        customLabel = nextLabel
+                    )
+                    userDao.updateUser(updated)
+                    byEmail[existing.email.lowercase()] = updated
+                    if (updated.username.isNotBlank()) byUsername[updated.username.lowercase()] = updated
+                }
             }
         }
     }
@@ -1421,7 +1682,7 @@ class LiqaaRepository(
         adCampaignDao.incrementClicks(campaignId)
     }
 
-    // --- Official Cloud Web App URL (Telegram Web / WhatsApp Web style) ---
+    // --- Official Cloud Web App URL ---
     suspend fun updateOfficialWebAppUrl(httpsUrl: String, actorName: String) {
         preferencesManager.setOfficialWebAppUrl(httpsUrl)
         recordAudit(
@@ -1578,7 +1839,384 @@ class LiqaaRepository(
             )
         }
     }
+
+    // -------------------------------------------------------------------------
+    // 24-Hour Social Stories & Channel Post Comments
+    // -------------------------------------------------------------------------
+    suspend fun publishSocialStory(
+        authorUserId: Long,
+        authorName: String,
+        authorAvatarColorIndex: Int,
+        authorBadge: String,
+        caption: String,
+        emoji: String,
+        backgroundStyle: Int
+    ): Long {
+        val now = System.currentTimeMillis()
+        return socialStoryDao.insertStory(
+            SocialStoryEntity(
+                authorUserId = authorUserId,
+                authorName = authorName.ifBlank { "عضو مَدَى سَدْف" },
+                authorAvatarColorIndex = authorAvatarColorIndex.coerceIn(0, 5),
+                authorBadge = authorBadge.ifBlank { "عضو" },
+                caption = caption.trim(),
+                emoji = emoji.ifBlank { "✨" },
+                backgroundStyle = backgroundStyle.coerceIn(0, 4),
+                viewsCount = 1,
+                likesCount = 0,
+                isViewedByMe = true,
+                createdAtMillis = now,
+                expiresAtMillis = now + 24L * 60L * 60L * 1000L
+            )
+        )
+    }
+
+    suspend fun markStoryViewed(storyId: Long) {
+        socialStoryDao.markViewed(storyId)
+    }
+
+    suspend fun likeStory(storyId: Long) {
+        socialStoryDao.incrementLike(storyId)
+    }
+
+    suspend fun deleteStory(storyId: Long) {
+        socialStoryDao.deleteStoryById(storyId)
+    }
+
+    suspend fun addPostComment(
+        postId: Long,
+        channelId: Long,
+        authorUserId: Long,
+        authorName: String,
+        authorRole: String,
+        content: String
+    ): Long {
+        return postCommentDao.insertComment(
+            PostCommentEntity(
+                postId = postId,
+                channelId = channelId,
+                authorUserId = authorUserId,
+                authorName = authorName.ifBlank { "عضو مَدَى سَدْف" },
+                authorRole = authorRole.ifBlank { "عضو" },
+                content = content.trim()
+            )
+        )
+    }
+
+    suspend fun deletePostComment(commentId: Long) {
+        postCommentDao.deleteCommentById(commentId)
+    }
+
+    // -------------------------------------------------------------------------
+    // Play UGC Safety: Blocked Users & Content Reports + Cloud Hydration
+    // -------------------------------------------------------------------------
+
+    fun observeBlockedUsers(userId: Long): Flow<List<BlockedUserEntity>> =
+        blockedUserDao.observeBlockedForUser(userId)
+
+    fun observeBlockedUserIds(userId: Long): Flow<List<Long>> =
+        blockedUserDao.observeBlockedIdsForUser(userId)
+
+    suspend fun blockUser(
+        blockerUserId: Long,
+        target: UserEntity,
+        reason: String
+    ) {
+        if (blockerUserId == target.id) return
+        blockedUserDao.insertBlock(
+            BlockedUserEntity(
+                blockerUserId = blockerUserId,
+                blockedUserId = target.id,
+                blockedUserName = target.fullName,
+                blockedUserHandle = target.username,
+                reason = reason.trim()
+            )
+        )
+        // Also unfollow automatically if following
+        if (userFollowDao.isFollowing(blockerUserId, target.id)) {
+            userFollowDao.deleteFollow(blockerUserId, target.id)
+        }
+    }
+
+    suspend fun unblockUser(blockerUserId: Long, blockedUserId: Long) {
+        blockedUserDao.deleteBlock(blockerUserId, blockedUserId)
+    }
+
+    suspend fun submitContentReport(
+        reporterUserId: Long,
+        reporterName: String,
+        targetType: String,
+        targetId: Long,
+        targetOwnerName: String,
+        contentSnippet: String,
+        reason: String
+    ): ContentReportEntity {
+        val normalizedType = when (targetType.trim().lowercase()) {
+            "post", "منشور" -> "منشور"
+            "story", "حالة" -> "حالة"
+            "message", "رسالة" -> "رسالة"
+            "user", "مستخدم" -> "مستخدم"
+            else -> "منشور"
+        }
+        val entity = ContentReportEntity(
+            reporterUserId = reporterUserId,
+            reporterName = reporterName.ifBlank { "عضو مَدَى سَدْف" },
+            targetType = normalizedType,
+            targetId = targetId,
+            targetOwnerName = targetOwnerName.ifBlank { "مستخدم" },
+            contentSnippet = contentSnippet.trim().take(400),
+            reason = reason.trim().ifBlank { "محتوى مخالف" },
+            status = "قيد المراجعة"
+        )
+        val id = contentReportDao.insertReport(entity)
+        return entity.copy(id = id)
+    }
+
+    suspend fun resolveContentReport(
+        report: ContentReportEntity,
+        newStatus: String,
+        adminNotes: String,
+        deleteTargetContent: Boolean
+    ) {
+        if (deleteTargetContent && report.targetId > 0L) {
+            when (report.targetType.trim().lowercase()) {
+                "منشور", "post" -> channelPostDao.deletePostById(report.targetId)
+                "حالة", "story" -> socialStoryDao.deleteStoryById(report.targetId)
+                "رسالة", "message" -> directMessageDao.deleteMessageById(report.targetId)
+                "مستخدم", "user" -> {
+                    userDao.getUserById(report.targetId)?.let { offendingUser ->
+                        if (!offendingUser.email.equals("skandar.iraqi@gmail.com", ignoreCase = true)) {
+                            userDao.updateUser(offendingUser.copy(isActive = false))
+                        }
+                    }
+                }
+            }
+        }
+        contentReportDao.updateReport(
+            report.copy(
+                status = newStatus,
+                adminNotes = adminNotes.trim()
+            )
+        )
+    }
+
+    suspend fun deleteContentReport(reportId: Long) {
+        contentReportDao.deleteReportById(reportId)
+    }
+
+    suspend fun mergeCloudStories(cloudStories: List<com.example.data.cloud.CloudSocialStory>) {
+        val localStories = socialStoryDao.observeAllStories().first()
+        val existingKeys = localStories.map { "${it.authorName.trim()}|${it.caption.trim()}" }.toSet()
+        val now = System.currentTimeMillis()
+        cloudStories.forEach { cs ->
+            if (cs.caption.isBlank() || cs.expiresAtMillis <= now) return@forEach
+            val key = "${cs.authorName.trim()}|${cs.caption.trim()}"
+            if (key !in existingKeys) {
+                socialStoryDao.insertStory(
+                    SocialStoryEntity(
+                        authorUserId = 0L,
+                        authorName = cs.authorName.ifBlank { "عضو مَدَى سَدْف" },
+                        authorAvatarColorIndex = cs.authorAvatarColorIndex.coerceIn(0, 5),
+                        authorBadge = cs.authorBadge.ifBlank { "عضو" },
+                        caption = cs.caption,
+                        emoji = cs.emoji.ifBlank { "✨" },
+                        backgroundStyle = cs.backgroundStyle.coerceIn(0, 4),
+                        viewsCount = cs.viewsCount.coerceAtLeast(1),
+                        likesCount = cs.likesCount.coerceAtLeast(0),
+                        isViewedByMe = false,
+                        createdAtMillis = cs.createdAt?.toDate()?.time ?: now,
+                        expiresAtMillis = cs.expiresAtMillis
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun mergeCloudContentReports(cloudReports: List<com.example.data.cloud.CloudContentReport>) {
+        val localReports = contentReportDao.observeAllReports().first()
+        val existingKeys = localReports.map { "${it.reporterName.trim()}|${it.targetType}|${it.contentSnippet.trim()}|${it.reason.trim()}" }.toSet()
+        cloudReports.forEach { cr ->
+            val key = "${cr.reporterName.trim()}|${cr.targetType}|${cr.contentSnippet.trim()}|${cr.reason.trim()}"
+            if (key in existingKeys) return@forEach
+            contentReportDao.insertReport(
+                ContentReportEntity(
+                    reporterUserId = 0L,
+                    reporterName = cr.reporterName.ifBlank { "عضو مَدَى سَدْف" },
+                    targetType = cr.targetType.ifBlank { "منشور" },
+                    targetId = cr.targetId.toLongOrNull() ?: 0L,
+                    targetOwnerName = cr.targetOwnerName.ifBlank { "مستخدم" },
+                    contentSnippet = cr.contentSnippet,
+                    reason = cr.reason.ifBlank { "محتوى مخالف" },
+                    status = cr.status.ifBlank { "قيد المراجعة" },
+                    adminNotes = cr.adminNotes,
+                    createdAtMillis = cr.createdAt?.toDate()?.time ?: System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    suspend fun mergeCloudChannelPosts(
+        channelId: Long,
+        cloudPosts: List<com.example.data.cloud.CloudChannelPost>
+    ) {
+        if (channelId <= 0L || cloudPosts.isEmpty()) return
+        val localPosts = channelPostDao.observePostsForChannel(channelId).first()
+        val existingKeys = localPosts.map {
+            "${it.authorName.trim()}|${it.content.trim()}|${it.linkedRoomCode.orEmpty()}"
+        }.toMutableSet()
+        val now = System.currentTimeMillis()
+        cloudPosts.forEach { cp ->
+            if (cp.content.isBlank()) return@forEach
+            val key = "${cp.authorName.trim()}|${cp.content.trim()}|${cp.linkedRoomCode.orEmpty()}"
+            if (key in existingKeys) return@forEach
+            existingKeys.add(key)
+            channelPostDao.insertPost(
+                ChannelPostEntity(
+                    channelId = channelId,
+                    authorName = cp.authorName.ifBlank { "عضو مَدَى سَدْف" },
+                    authorRole = cp.authorRole.ifBlank { "عضو" },
+                    content = cp.content.trim(),
+                    attachedFileName = cp.attachedFileName,
+                    linkedRoomCode = cp.linkedRoomCode,
+                    isPinned = cp.pinned,
+                    isSilent = cp.silent,
+                    viewsCount = cp.viewsCount.coerceAtLeast(1),
+                    reactionsSummary = cp.reactionsSummary,
+                    likesCount = cp.likesCount.coerceAtLeast(0),
+                    createdAtMillis = cp.createdAt?.toDate()?.time ?: now
+                )
+            )
+        }
+    }
+
+    suspend fun mergeCloudPostComments(
+        channelId: Long,
+        postId: Long,
+        cloudComments: List<com.example.data.cloud.CloudPostComment>
+    ) {
+        if (channelId <= 0L || postId <= 0L || cloudComments.isEmpty()) return
+        val localComments = postCommentDao.observeAllComments().first().filter { it.postId == postId }
+        val existingKeys = localComments.map { "${it.authorName.trim()}|${it.content.trim()}" }.toMutableSet()
+        val now = System.currentTimeMillis()
+        cloudComments.forEach { cc ->
+            if (cc.content.isBlank()) return@forEach
+            val key = "${cc.authorName.trim()}|${cc.content.trim()}"
+            if (key in existingKeys) return@forEach
+            existingKeys.add(key)
+            postCommentDao.insertComment(
+                PostCommentEntity(
+                    postId = postId,
+                    channelId = channelId,
+                    authorUserId = 0L,
+                    authorName = cc.authorName.ifBlank { "عضو مَدَى سَدْف" },
+                    authorRole = cc.authorRole.ifBlank { "عضو" },
+                    content = cc.content.trim(),
+                    createdAtMillis = cc.createdAt?.toDate()?.time ?: now
+                )
+            )
+        }
+    }
+
+    suspend fun mergeCloudSavedMessages(
+        cloudSaved: List<com.example.data.cloud.CloudSavedMessage>,
+        userId: Long
+    ) {
+        if (userId <= 0L || cloudSaved.isEmpty()) return
+        val localSaved = savedMessageDao.observeSavedMessages(userId).first()
+        val existingKeys = localSaved.map { "${it.title.trim()}|${it.content.trim()}" }.toMutableSet()
+        val now = System.currentTimeMillis()
+        cloudSaved.forEach { cs ->
+            if (cs.content.isBlank()) return@forEach
+            val key = "${cs.title.trim()}|${cs.content.trim()}"
+            if (key in existingKeys) return@forEach
+            existingKeys.add(key)
+            savedMessageDao.insertSavedMessage(
+                SavedMessageEntity(
+                    userId = userId,
+                    title = cs.title.ifBlank { "ملاحظة محفوظة" },
+                    content = cs.content.trim(),
+                    sourceLabel = cs.sourceLabel.ifBlank { "سحابة مَدَى سَدْف" },
+                    linkedRoomCode = cs.linkedRoomCode,
+                    createdAtMillis = cs.createdAt?.toDate()?.time ?: now
+                )
+            )
+        }
+    }
+
+    suspend fun mergeCloudSupportTickets(
+        cloudTickets: List<com.example.data.cloud.CloudSupportTicket>,
+        userId: Long
+    ) {
+        if (userId <= 0L || cloudTickets.isEmpty()) return
+        val localTickets = supportTicketDao.observeAllTickets().first()
+        val existingKeys = localTickets.map { "${it.subject.trim()}|${it.message.trim()}" }.toMutableSet()
+        val now = System.currentTimeMillis()
+        cloudTickets.forEach { ct ->
+            if (ct.subject.isBlank() && ct.message.isBlank()) return@forEach
+            val key = "${ct.subject.trim()}|${ct.message.trim()}"
+            if (key in existingKeys) return@forEach
+            existingKeys.add(key)
+            supportTicketDao.insertTicket(
+                SupportTicketEntity(
+                    userId = userId,
+                    userName = ct.userName.ifBlank { "عضو مَدَى سَدْف" },
+                    subject = ct.subject.ifBlank { "طلب دعم" },
+                    category = ct.category.ifBlank { "استفسار عام" },
+                    message = ct.message.trim(),
+                    status = ct.status.ifBlank { "مفتوحة" },
+                    adminReply = ct.adminReply,
+                    createdAtMillis = ct.createdAt?.toDate()?.time ?: now
+                )
+            )
+        }
+    }
+
+    suspend fun mergeCloudCallLogs(
+        cloudCalls: List<com.example.data.cloud.CloudCallLog>,
+        myUid: String,
+        myLocalUserId: Long
+    ) {
+        if (myLocalUserId <= 0L || cloudCalls.isEmpty()) return
+        val localCalls = callLogDao.observeCallsForUser(myLocalUserId).first()
+        val existingCodes = localCalls.map { it.roomCode.trim() }.toMutableSet()
+        val now = System.currentTimeMillis()
+        cloudCalls.forEach { cc ->
+            if (cc.roomCode.isBlank() || cc.roomCode.trim() in existingCodes) return@forEach
+            existingCodes.add(cc.roomCode.trim())
+            val isCaller = cc.callerUid == myUid
+            callLogDao.insertCall(
+                CallLogEntity(
+                    callerId = if (isCaller) myLocalUserId else 0L,
+                    calleeId = if (isCaller) 0L else myLocalUserId,
+                    callerName = cc.callerName.ifBlank { "متصل" },
+                    calleeName = cc.calleeName.ifBlank { "مستقبل" },
+                    roomCode = cc.roomCode.trim(),
+                    isVideo = cc.videoCall,
+                    status = cc.status.ifBlank { "صادرة" },
+                    createdAtMillis = cc.createdAt?.toDate()?.time ?: now
+                )
+            )
+        }
+    }
+
+    suspend fun updateLocalUserPresence(userId: Long, isOnline: Boolean, hideOnlineStatus: Boolean) {
+        val u = userDao.getUserById(userId) ?: return
+        val nextEmoji = when {
+            hideOnlineStatus -> "⚪"
+            isOnline -> "🟢"
+            else -> "🕒"
+        }
+        val nextText = when {
+            hideOnlineStatus -> "آخر ظهور مخفي"
+            isOnline -> "متصل الآن"
+            else -> "آخر ظهور مؤخراً"
+        }
+        if (u.statusEmoji != nextEmoji || u.statusText != nextText) {
+            userDao.updateUser(u.copy(statusEmoji = nextEmoji, statusText = nextText))
+        }
+    }
 }
+
 
 
 

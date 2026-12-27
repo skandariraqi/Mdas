@@ -11,7 +11,7 @@ import androidx.room.PrimaryKey
 data class UserEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val fullName: String,
-    val username: String = "", // Telegram-style @handle
+    val username: String = "", // Unique @handle
     val email: String,
     val phone: String = "",
     val bio: String = "",
@@ -135,11 +135,11 @@ data class ChannelEntity(
     val name: String,
     val description: String = "",
     val category: String = "عام", // "عام", "تدريب", "مكتبة", "فريق", "بث"
-    val folderTag: String = "عام", // Telegram Chat Folder tag
+    val folderTag: String = "عام", // Chat Folder tag
     val isPrivate: Boolean = false,
-    val isBroadcastOnly: Boolean = false, // Telegram Broadcast Channel (Admins/Trainers post only)
-    val slowModeSeconds: Int = 0, // Telegram Slow Mode (0, 10, 30, 60)
-    val inviteCode: String = "", // Telegram Channel Invite Link code
+    val isBroadcastOnly: Boolean = false, // Broadcast Channel (Admins/Trainers post only)
+    val slowModeSeconds: Int = 0, // Slow Mode (0, 10, 30, 60)
+    val inviteCode: String = "", // Channel Invite Link code
     val createdBy: String = "المشرف الرئيسي",
     val createdAtMillis: Long = System.currentTimeMillis()
 )
@@ -157,11 +157,11 @@ data class ChannelPostEntity(
     val attachedFileId: Long? = null,
     val attachedFileName: String? = null,
     val linkedRoomCode: String? = null,
-    val voiceNotePath: String? = null, // Telegram Voice Note .m4a
+    val voiceNotePath: String? = null, // Voice Note .m4a
     val voiceDurationSec: Long = 0L,
-    val isPinned: Boolean = false, // Telegram Pinned Message
-    val isSilent: Boolean = false, // Telegram Silent Broadcast
-    val viewsCount: Int = 1, // Telegram Channel Views Counter
+    val isPinned: Boolean = false, // Pinned Message
+    val isSilent: Boolean = false, // Silent Broadcast
+    val viewsCount: Int = 1, // Channel Views Counter
     val reactionsSummary: String = "", // e.g. "👍:2|❤️:1|🔥:3"
     val likesCount: Int = 0,
     val createdAtMillis: Long = System.currentTimeMillis()
@@ -200,7 +200,7 @@ data class RecordingEntity(
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
-// Telegram-inspired Saved Messages (Personal Cloud Notes & Bookmarks per user)
+// Saved Messages (Personal Cloud Notes & Bookmarks per user)
 @Entity(
     tableName = "saved_messages",
     indices = [Index(value = ["userId"])]
@@ -216,7 +216,7 @@ data class SavedMessageEntity(
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
-// Telegram-inspired Revocable & Timed Invite Links for Admin User Onboarding
+// Revocable & Timed Invite Links for Admin User Onboarding
 @Entity(
     tableName = "invite_links",
     indices = [Index(value = ["code"], unique = true)]
@@ -281,6 +281,12 @@ data class DirectMessageEntity(
     val callRoomCode: String? = null,
     val isVideoCall: Boolean = false,
     val isRead: Boolean = false,
+    val replyToMessageId: Long? = null,
+    val replyToSenderName: String? = null,
+    val replyToSnippet: String? = null,
+    val reactionsSummary: String = "", // e.g. "❤️:1|👍:2"
+    val isEdited: Boolean = false,
+    val expiresAtMillis: Long = 0L, // 0 = permanent, >0 = auto-destruct epoch millis
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
@@ -318,7 +324,7 @@ data class SupportTicketEntity(
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
-// Active Sessions & Connected Devices (Telegram-style Device Manager)
+// Active Sessions & Connected Devices (Device Manager)
 @Entity(
     tableName = "active_sessions",
     indices = [Index(value = ["userId"])]
@@ -381,6 +387,102 @@ data class DonationPledgeEntity(
     val isAnonymous: Boolean = false,
     val createdAtMillis: Long = System.currentTimeMillis()
 )
+
+// 24-Hour Social Stories & Moments
+@Entity(
+    tableName = "social_stories",
+    indices = [Index(value = ["expiresAtMillis"]), Index(value = ["authorUserId"])]
+)
+data class SocialStoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val authorUserId: Long,
+    val authorName: String,
+    val authorAvatarColorIndex: Int = 0,
+    val authorBadge: String = "عضو",
+    val caption: String,
+    val emoji: String = "✨",
+    val backgroundStyle: Int = 0, // 0=EmeraldGold, 1=RoyalBlue, 2=SunsetAmber, 3=Amethyst, 4=RoseNight
+    val viewsCount: Int = 1,
+    val likesCount: Int = 0,
+    val isViewedByMe: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val expiresAtMillis: Long = System.currentTimeMillis() + 24L * 60L * 60L * 1000L
+)
+
+// Threaded Comments on Channel Posts (Channel Discussion Comments)
+@Entity(
+    tableName = "post_comments",
+    indices = [Index(value = ["postId"]), Index(value = ["channelId"])]
+)
+data class PostCommentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val postId: Long,
+    val channelId: Long,
+    val authorUserId: Long,
+    val authorName: String,
+    val authorRole: String = "عضو",
+    val content: String,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+// User Block List (Google Play UGC Social Safety Policy)
+@Entity(
+    tableName = "blocked_users",
+    indices = [
+        Index(value = ["blockerUserId", "blockedUserId"], unique = true),
+        Index(value = ["blockerUserId"])
+    ]
+)
+data class BlockedUserEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val blockerUserId: Long,
+    val blockedUserId: Long,
+    val blockedUserName: String,
+    val blockedUserHandle: String = "",
+    val reason: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+// User-Generated Content Moderation Reports (Google Play UGC Social Safety Policy)
+@Entity(
+    tableName = "content_reports",
+    indices = [Index(value = ["status"]), Index(value = ["createdAtMillis"])]
+)
+data class ContentReportEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val reporterUserId: Long,
+    val reporterName: String,
+    val targetType: String, // "منشور", "حالة", "رسالة", "مستخدم"
+    val targetId: Long,
+    val targetOwnerName: String,
+    val contentSnippet: String,
+    val reason: String,
+    val status: String = "قيد المراجعة", // "قيد المراجعة", "تم الحذف", "تم التجاهل"
+    val adminNotes: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+// Per-conversation organization (Pin, Archive, Folder) & Disappearing Messages Timer
+@Entity(
+    tableName = "chat_thread_settings",
+    indices = [
+        Index(value = ["userId", "peerId"], unique = true),
+        Index(value = ["userId"])
+    ]
+)
+data class ChatThreadSettingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
+    val peerId: Long,
+    val isPinned: Boolean = false,
+    val isArchived: Boolean = false,
+    val folderTag: String = "عام", // "عام", "الأصدقاء", "العمل"
+    val disappearingDurationMillis: Long = 0L, // 0=Off, 60_000=1m, 3_600_000=1h, 86_400_000=24h, 604_800_000=7d
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+
+
 
 
 

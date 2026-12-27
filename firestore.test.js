@@ -433,4 +433,101 @@ describe('Liqaa Zero-Trust Firestore Security Rules', () => {
     await assertSucceeds(bobDb.collection('call_logs').doc('call_1').update({ status: 'مكتملة' }));
     await assertFails(charlieDb.collection('call_logs').doc('call_1').get());
   });
+
+  it('enforces zero-trust rules for stories, post comments, blocked_users, and UGC content_reports', async () => {
+    const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+    const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+    const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+      email: 'skandar.Iraqi@gmail.com',
+      email_verified: true,
+    }).firestore();
+
+    // 24h Stories
+    await assertSucceeds(
+      aliceDb.collection('stories').doc('st_1').set({
+        authorUid: ALICE_UID,
+        authorName: 'أحمد العراقي',
+        authorAvatarColorIndex: 1,
+        authorBadge: 'عضو',
+        caption: 'مساء الخير للجميع!',
+        emoji: '✨',
+        backgroundStyle: 0,
+        viewsCount: 1,
+        likesCount: 0,
+        expiresAtMillis: Date.now() + 86_400_000,
+        createdAt: serverTs(aliceDb),
+      })
+    );
+    await assertSucceeds(bobDb.collection('stories').get());
+    await assertSucceeds(bobDb.collection('stories').doc('st_1').update({ viewsCount: 2, likesCount: 1 }));
+    await assertFails(bobDb.collection('stories').doc('st_1').update({ caption: 'معدل بشكل غير مصرح' }));
+    await assertFails(bobDb.collection('stories').doc('st_1').delete());
+
+    // Channel Post Comments
+    await assertSucceeds(aliceDb.collection('channels').doc('ch_c1').set(validChannel(aliceDb, ALICE_UID)));
+    await assertSucceeds(
+      aliceDb.collection('channels').doc('ch_c1').collection('posts').doc('p_c1').set(
+        validChannelPost(aliceDb, 'ch_c1', ALICE_UID)
+      )
+    );
+    await assertSucceeds(
+      bobDb.collection('channels').doc('ch_c1').collection('posts').doc('p_c1').collection('comments').doc('cm_1').set({
+        channelId: 'ch_c1',
+        postId: 'p_c1',
+        authorUid: BOB_UID,
+        authorName: 'باسم محمد',
+        authorRole: 'مشارك',
+        content: 'مشاركة رائعة جداً!',
+        createdAt: serverTs(bobDb),
+      })
+    );
+    await assertSucceeds(
+      aliceDb.collection('channels').doc('ch_c1').collection('posts').doc('p_c1').collection('comments').get()
+    );
+    await assertFails(
+      aliceDb.collection('channels').doc('ch_c1').collection('posts').doc('p_c1').collection('comments').doc('cm_1').delete()
+    );
+    await assertSucceeds(
+      adminDb.collection('channels').doc('ch_c1').collection('posts').doc('p_c1').collection('comments').doc('cm_1').delete()
+    );
+
+    // Blocked Users (strictly owner-scoped)
+    await assertSucceeds(
+      aliceDb.collection('users').doc(ALICE_UID).collection('blocked_users').doc('blk_bob').set({
+        ownerUid: ALICE_UID,
+        blockedUid: BOB_UID,
+        blockedUserName: 'باسم محمد',
+        reason: 'إزعاج',
+        createdAt: serverTs(aliceDb),
+      })
+    );
+    await assertFails(bobDb.collection('users').doc(ALICE_UID).collection('blocked_users').get());
+
+    // UGC Content Reports (any user creates, only admin lists/moderates)
+    await assertSucceeds(
+      aliceDb.collection('content_reports').doc('rep_1').set({
+        reporterUid: ALICE_UID,
+        reporterName: 'أحمد العراقي',
+        targetType: 'منشور',
+        targetId: 'p_c1',
+        targetOwnerName: 'باسم محمد',
+        contentSnippet: 'محتوى مخالف',
+        reason: 'محتوى مسيء أو غير لائق',
+        status: 'قيد المراجعة',
+        adminNotes: '',
+        createdAt: serverTs(aliceDb),
+        updatedAt: serverTs(aliceDb),
+      })
+    );
+    await assertFails(bobDb.collection('content_reports').get());
+    await assertFails(bobDb.collection('content_reports').doc('rep_1').get());
+    await assertSucceeds(adminDb.collection('content_reports').get());
+    await assertSucceeds(
+      adminDb.collection('content_reports').doc('rep_1').update({
+        status: 'تم الحذف',
+        adminNotes: 'تمت إزالة المحتوى المخالف',
+        updatedAt: serverTs(adminDb),
+      })
+    );
+  });
 });

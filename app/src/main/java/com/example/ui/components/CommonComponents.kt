@@ -93,7 +93,7 @@ fun shareMeetingInvite(context: Context, meeting: MeetingEntity, webPortalUrl: S
         appendLine("المدرب / المضيف: ${meeting.hostName}")
         appendLine("الموعد: ${formatArabicDateTime(meeting.scheduledAtMillis)}")
         appendLine("رمز الغرفة: ${meeting.roomCode}")
-        appendLine("رابط Jitsi المباشر: ${meeting.meetingUrl}")
+        appendLine("رابط الاجتماع المباشر: ${meeting.meetingUrl}")
         if (!webPortalUrl.isNullOrBlank()) {
             appendLine("الدخول عبر مَدَى سَدْف ويب: ${webPortalUrl.trimEnd('/')}/?room=${meeting.roomCode}")
         }
@@ -170,7 +170,7 @@ fun CreateMeetingDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "سيتم توليد رمز فريد ورابط Jitsi Meet تلقائياً مع فتح الغرفة المرئية والدردشة فوراً.",
+                    "سيتم توليد رمز فريد ورابط اجتماع مباشر تلقائياً مع فتح الغرفة المرئية والدردشة فوراً.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -223,7 +223,7 @@ fun JoinMeetingDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "أدخل رمز الغرفة (مثل LIQ-4829-KMT) أو الصق رابط Jitsi Meet للانضمام المباشر.",
+                    "أدخل رمز الغرفة (مثل LIQ-4829-KMT) أو الصق رابط الاجتماع للانضمام المباشر.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

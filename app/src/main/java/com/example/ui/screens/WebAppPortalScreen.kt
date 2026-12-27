@@ -72,7 +72,7 @@ import com.example.ui.components.SafeUrlHelper
 import com.example.ui.components.copyTextToClipboard
 
 /**
- * Official Cloud Web App Portal («مَدَى سَدْف ويب») — modeled after Telegram Web & WhatsApp Web.
+ * Official Cloud Web App Portal («مَدَى سَدْف ويب»).
  * Zero local LAN server or HTTP cleartext ports: everything uses the official HTTPS domain,
  * quick device pairing codes, cross-platform PWA installation (iPhone, iPad, Mac, Windows, Android),
  * and an instant interactive HTTPS preview of «مَدَى سَدْف ويب».
@@ -180,7 +180,7 @@ fun WebAppPortalScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "موقع وتطبيق ويب سحابي رسمي يعمل عبر HTTPS من أي مكان — أسوةً بتيليجرام ويب وواتساب ويب — قابل للتثبيت على الآيفون والآيباد والكمبيوتر.",
+                                text = "موقع وتطبيق ويب سحابي رسمي يعمل عبر HTTPS من أي مكان، وقابل للتثبيت على الآيفون والآيباد والكمبيوتر.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -309,7 +309,7 @@ fun WebAppPortalScreen(
                     }
                 }
 
-                // Device Linking Card (Telegram Web / WhatsApp Web Style)
+                // Device Linking Card
                 item {
                     Card(
                         shape = RoundedCornerShape(22.dp),
@@ -332,7 +332,7 @@ fun WebAppPortalScreen(
                                 ) {
                                     Icon(Icons.Default.Link, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                                     Text(
-                                        text = "ربط جهاز جديد (مثل واتساب ويب وتيليجرام ويب)",
+                                        text = "ربط جهاز جديد عبر المتصفح",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -474,7 +474,7 @@ fun WebAppPortalScreen(
                             WebFeatureRow("حزمة الويب الرسمية (index.html + manifest.webmanifest + sw.js + apple-touch-icon.png + icon-512.png) جاهزة للرفع مباشرة على Firebase Hosting أو Cloudflare Pages أو Vercel بنطاقك الرسمي.")
                             WebFeatureRow("واجهة عربية متجاوبة RTL كاملة قابلة للتثبيت على iPhone و iPad و Windows و Mac.")
                             WebFeatureRow("الرسائل الخاصة، المتابعة، الاتصال الصوتي والفيديو المباشر، والقنوات والمكتبة.")
-                            WebFeatureRow("دمج كامل لـ Jitsi Meet API مع روابط الغرف المباشرة (?room=LIQ-XXXX).")
+                            WebFeatureRow("دعم كامل للغرف المرئية المباشرة مع روابط الغرف الفورية (?room=LIQ-XXXX).")
                             WebFeatureRow("أمان نقل مشفر بالكامل عبر HTTPS فقط بدون أي منافذ محلية مفتوحة.")
                             if (isAdmin) {
                                 OutlinedButton(

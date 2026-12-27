@@ -30,8 +30,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.AlternateEmail
-import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Email
@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.AlertDialog
@@ -142,15 +143,16 @@ fun GoogleAuthGateScreen(
     var loginIdentifier by remember { mutableStateOf("") }
     var loginPassword by remember { mutableStateOf("") }
 
-    // Register form state
+    // Register form state (Social-first & fast)
     var fullName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var department by remember { mutableStateOf("") }
+    var interestsBio by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf("مشارك") }
+    var accountType by remember { mutableStateOf("personal") } // personal, creator, educator
+    var showInviteField by remember { mutableStateOf(!policies.allowSelfRegistration) }
     var inviteCode by remember { mutableStateOf("") }
     var avatarColorIndex by remember { mutableIntStateOf(0) }
 
@@ -219,7 +221,7 @@ fun GoogleAuthGateScreen(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "اختر طريقة الدخول أو التسجيل المناسبة لك للوصول للاجتماعات والقنوات والدروس",
+                        text = "منصتك العربية الشاملة للتواصل والدردشة والقنوات والمجتمعات والاجتماعات",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -451,7 +453,7 @@ fun GoogleAuthGateScreen(
                                 Text("دخول بالبريد أو اسم المستخدم", fontWeight = FontWeight.Bold)
                             }
                         } else {
-                            // Full Account Registration (Name, @handle, Email, Phone, Password, Role, Invite Code)
+                            // Fast Social Account Registration
                             if (!policies.allowSelfRegistration) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.errorContainer,
@@ -459,7 +461,7 @@ fun GoogleAuthGateScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = "التسجيل الذاتي مغلق حالياً. يمكنك التسجيل باستخدام رمز دعوة رسمي من الإدارة.",
+                                        text = "التسجيل الذاتي مغلق حالياً. يمكنك التسجيل باستخدام رمز دعوة رسمي.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                         modifier = Modifier.padding(10.dp)
@@ -506,14 +508,6 @@ fun GoogleAuthGateScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
-                                value = department,
-                                onValueChange = { department = it },
-                                label = { Text("القسم أو التخصص (اختياري)") },
-                                leadingIcon = { Icon(Icons.Default.Business, contentDescription = null) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
                                 value = password,
                                 onValueChange = { password = it },
                                 label = { Text("كلمة المرور (4 أحرف فأكثر)") },
@@ -535,33 +529,76 @@ fun GoogleAuthGateScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
-                                value = inviteCode,
-                                onValueChange = { inviteCode = it.uppercase() },
-                                label = { Text("رمز الدعوة (اختياري)") },
-                                placeholder = { Text("LIQ-INV-XXXXXX") },
-                                leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
+                                value = interestsBio,
+                                onValueChange = { interestsBio = it },
+                                label = { Text("نبذة أو اهتماماتك (اختياري)") },
+                                placeholder = { Text("مثال: تواصل، تقنية، قراءة، تصميم...") },
+                                leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
 
                             if (inviteCode.isBlank()) {
                                 Text(
-                                    text = "الصفة في المنصة",
+                                    text = "نوع الحساب (اختياري)",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("مشارك", "مدرب").forEach { role ->
-                                        FilterChip(
-                                            selected = selectedRole == role,
-                                            onClick = { selectedRole = role },
-                                            label = { Text(role) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            }
-                                        )
-                                    }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = accountType == "personal",
+                                        onClick = { accountType = "personal" },
+                                        label = { Text("حساب شخصي") },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        }
+                                    )
+                                    FilterChip(
+                                        selected = accountType == "creator",
+                                        onClick = { accountType = "creator" },
+                                        label = { Text("صانع محتوى / مجتمع") },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        }
+                                    )
+                                    FilterChip(
+                                        selected = accountType == "educator",
+                                        onClick = { accountType = "educator" },
+                                        label = { Text("مدرب / تعليم") },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.School, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        }
+                                    )
                                 }
+                            }
+
+                            // Collapsible invite code toggle so social registration stays clean & uncluttered
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Start
+                            ) {
+                                TextButton(
+                                    onClick = { showInviteField = !showInviteField },
+                                    modifier = Modifier.testTag("toggle_invite_code_field")
+                                ) {
+                                    Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (showInviteField) "إخفاء رمز الدعوة" else "لدي رمز دعوة خاص؟")
+                                }
+                            }
+                            AnimatedVisibility(visible = showInviteField || !policies.allowSelfRegistration) {
+                                OutlinedTextField(
+                                    value = inviteCode,
+                                    onValueChange = { inviteCode = it.uppercase() },
+                                    label = { Text("رمز الدعوة (اختياري)") },
+                                    placeholder = { Text("LIQ-INV-XXXXXX") },
+                                    leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
 
                             Text(
@@ -569,7 +606,11 @@ fun GoogleAuthGateScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 EntryAvatarPalette.forEachIndexed { idx, color ->
                                     Box(
                                         modifier = Modifier
@@ -580,7 +621,7 @@ fun GoogleAuthGateScreen(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(34.dp)
+                                                .size(36.dp)
                                                 .clip(CircleShape)
                                                 .background(color)
                                                 .border(
@@ -605,14 +646,24 @@ fun GoogleAuthGateScreen(
 
                             FilledTonalButton(
                                 onClick = {
+                                    val resolvedRole = when (accountType) {
+                                        "educator" -> "مدرب"
+                                        else -> "مشارك"
+                                    }
+                                    val resolvedInterests = when {
+                                        interestsBio.isNotBlank() -> interestsBio.trim()
+                                        accountType == "creator" -> "صانع محتوى ومجتمعات"
+                                        accountType == "educator" -> "التعليم والتدريب"
+                                        else -> "التواصل والمجتمع"
+                                    }
                                     onRegisterAccount(
                                         fullName,
                                         username,
                                         email,
                                         phone,
                                         password,
-                                        selectedRole,
-                                        department,
+                                        resolvedRole,
+                                        resolvedInterests,
                                         inviteCode,
                                         avatarColorIndex
                                     ) {}
@@ -632,7 +683,7 @@ fun GoogleAuthGateScreen(
                     }
                 }
 
-                // Option 4: Quick Join Meeting by Room Code (Guest Mode, like Zoom / Google Meet)
+                // Option 4: Quick Join Meeting by Room Code (Guest Mode)
                 OutlinedButton(
                     onClick = { showGuestJoinDialog = true },
                     shape = RoundedCornerShape(16.dp),

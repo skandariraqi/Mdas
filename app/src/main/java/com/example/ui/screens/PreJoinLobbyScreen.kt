@@ -132,7 +132,7 @@ fun PreJoinLobbyScreen(
                     }
                 }
 
-                // Studio Green-Room Preview Stage (Google Meet / Zoom style)
+                // Studio Green-Room Preview Stage
                 item {
                     Card(
                         shape = RoundedCornerShape(26.dp),
@@ -278,7 +278,7 @@ fun PreJoinLobbyScreen(
                             OutlinedTextField(
                                 value = passcode,
                                 onValueChange = { passcode = it },
-                                label = { Text("رمز حماية الغرفة (اختياري - ميزة أمان Zoom)") },
+                                label = { Text("رمز حماية الغرفة (اختياري)") },
                                 placeholder = { Text("اتركه فارغاً للدخول المفتوح") },
                                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                                 singleLine = true,

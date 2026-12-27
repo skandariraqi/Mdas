@@ -13,7 +13,7 @@ val OnEmeraldPrimaryDark = Color(0xFF00382D)
 val EmeraldContainerDark = Color(0xFF005142)
 val OnEmeraldContainerDark = Color(0xFFC5F2E6)
 
-// Palette 2: Ocean Blue (Telegram-inspired)
+// Palette 2: Ocean Blue
 val OceanPrimaryLight = Color(0xFF006494)
 val OceanContainerLight = Color(0xFFCAE6FF)
 val OnOceanContainerLight = Color(0xFF001E30)

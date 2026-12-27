@@ -237,6 +237,7 @@
       </div>
     </div>
     <div class="nav-actions">
+      <button class="btn btn-ghost" onclick="openWebGlobalSearchModal()">🔍 بحث شامل</button>
       <button class="btn btn-primary" id="installPwaBtn" onclick="openInstallPwaModal()">📲 تثبيت التطبيق</button>
       <button class="btn btn-tertiary" onclick="openPairPhoneModal()">🔗 ربط بالهاتف</button>
       <button class="btn btn-secondary" onclick="switchDashTab('donate')">❤️ دعم المنصة</button>
@@ -250,7 +251,7 @@
     <section class="hero">
       <span class="hero-badge">مَدَى سَدْف ويب الرسمي • يعمل على iPhone و Mac و Windows و Android</span>
       <h2>منصة مَدَى سَدْف الرسمية للتواصل والدردشة والتعلم والاجتماعات عبر المتصفح</h2>
-      <p>تجربة ويب رسمية متكاملة أسوة بتيليجرام ويب وواتساب ويب: محادثات خاصة وقنوات، مكالمات صوتية وفيديو، اجتماعات Jitsi Meet، وتثبيت مباشر على الشاشة الرئيسية لجميع الأجهزة.</p>
+      <p>تجربة ويب رسمية متكاملة لمنصة مَدَى سَدْف: محادثات خاصة وقنوات ومجموعات، مكالمات صوتية وفيديو، اجتماعات مرئية مباشرة، وتثبيت فوري على الشاشة الرئيسية لجميع الأجهزة.</p>
     </section>
 
     <section class="actions-grid">
@@ -266,8 +267,8 @@
       </button>
       <button class="action-card" onclick="openScheduleModal()">
         <div class="action-icon icon-blue">📅</div>
-        <h3>جدولة اجتماع</h3>
-        <p>احجز موعداً تدريبياً في القاعدة المحلية مع إشعار فوري عند البدء.</p>
+        <h3>جدولة اجتماع أو جلسة</h3>
+        <p>احجز موعد اجتماع أو لقاء مجتمعي أو ورشة مع إشعار فوري عند البدء.</p>
       </button>
     </section>
 
@@ -287,16 +288,16 @@
     </div>
 
     <div class="tabs">
-      <button class="tab-btn active" id="tabMeetings" onclick="switchDashTab('meetings')">الاجتماعات المجدولة</button>
-      <button class="tab-btn" id="tabConnect" onclick="switchDashTab('connect')">💬 الرسائل والمتابعة</button>
-      <button class="tab-btn" id="tabChannels" onclick="switchDashTab('channels')">القنوات والمكتبة</button>
-      <button class="tab-btn" id="tabDonate" onclick="switchDashTab('donate')">❤️ الدعم والتبرع (سدف)</button>
-      <button class="tab-btn" id="tabProfile" onclick="switchDashTab('profile')">⚙️ الملف والأمان</button>
-      <button class="tab-btn" id="tabAdmin" onclick="switchDashTab('admin')">لوحة الإدارة</button>
-      <button class="tab-btn" id="tabUsers" onclick="switchDashTab('users')">الحسابات</button>
+      <button class="tab-btn active" id="tabConnect" onclick="switchDashTab('connect')">💬 الدردشة والحالات</button>
+      <button class="tab-btn" id="tabChannels" onclick="switchDashTab('channels')">📢 القنوات والمجموعات</button>
+      <button class="tab-btn" id="tabMeetings" onclick="switchDashTab('meetings')">🎥 الاجتماعات</button>
+      <button class="tab-btn" id="tabDonate" onclick="switchDashTab('donate')">❤️ الدعم والتبرع</button>
+      <button class="tab-btn" id="tabProfile" onclick="switchDashTab('profile')">⚙️ حسابي والأمان</button>
+      <button class="tab-btn" id="tabAdmin" onclick="switchDashTab('admin')">🛡️ لوحة الإدارة</button>
+      <button class="tab-btn" id="tabUsers" onclick="switchDashTab('users')">👥 الحسابات</button>
     </div>
 
-    <section id="meetingsPanel" class="panel">
+    <section id="meetingsPanel" class="panel hidden">
       <div class="panel-header">
         <h3>مواعيد الاجتماعات المحفوظة محلياً</h3>
         <button class="btn btn-primary" onclick="openScheduleModal()">+ جدولة موعد</button>
@@ -304,23 +305,40 @@
       <div id="meetingsList" class="meeting-list"></div>
     </section>
 
-    <section id="connectPanel" class="panel hidden">
+    <section id="connectPanel" class="panel">
       <div class="panel-header">
         <div>
-          <h3>💬 الرسائل الخاصة والمتابعة والاتصال المباشر</h3>
+          <h3>💬 الدردشة الخاصة والحالات والاتصال المباشر</h3>
           <p id="connectStatsLine" style="font-size:13px;color:var(--muted);">أتابعهم: 0 • المتابعون: 0</p>
         </div>
-        <button class="btn btn-primary" onclick="openUserModal()">+ إضافة حساب عضو للتواصل</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-ghost" onclick="requestWebPushAlerts()">🔔 تفعيل إشعارات الرسائل</button>
+          <button class="btn btn-secondary" onclick="openPublishStoryModal()">✨ نشر حالة (24 ساعة)</button>
+          <button class="btn btn-primary" onclick="openUserModal()">+ إضافة حساب عضو للتواصل</button>
+        </div>
       </div>
+      <div style="margin-bottom:16px;">
+        <strong style="font-size:13px;color:var(--muted);display:block;margin-bottom:8px;">✨ حالات الأعضاء (تختفي بعد 24 ساعة)</strong>
+        <div id="webStoriesBar" style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;"></div>
+      </div>
+      <div id="webInboxFolders" class="tabs" style="margin-bottom:12px;"></div>
       <div id="connectPeersList" class="user-list" style="margin-bottom:16px;"></div>
       <div id="webDmThreadBox" class="item-card hidden" style="flex-direction:column;align-items:stretch;gap:12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--border);padding-bottom:10px;">
           <strong id="webDmPeerTitle">محادثة خاصة</strong>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <select id="webDmDisappearingSelect" onchange="changeWebDisappearingTimer(this.value)" style="padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;">
+              <option value="0">⏳ اختفاء الرسائل: إيقاف</option>
+              <option value="60000">⏳ اختفاء بعد دقيقة</option>
+              <option value="3600000">⏳ اختفاء بعد ساعة</option>
+              <option value="86400000">⏳ اختفاء بعد 24 ساعة</option>
+              <option value="604800000">⏳ اختفاء بعد 7 أيام</option>
+            </select>
             <button class="btn btn-primary" onclick="startWebDirectCall(false)">📞 اتصال صوتي</button>
             <button class="btn btn-secondary" onclick="startWebDirectCall(true)">🎥 اتصال فيديو</button>
           </div>
         </div>
+        <div id="webDmDisappearingBanner" class="hidden" style="background:rgba(15,107,98,.1);color:var(--primary);padding:6px 12px;border-radius:10px;font-size:12px;"></div>
         <div id="webDmMessages" style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
         <div style="display:flex;gap:8px;">
           <input id="webDmInput" placeholder="اكتب رسالة خاصة..." onkeydown="if(event.key==='Enter') sendWebDirectMessage()" />
@@ -333,23 +351,31 @@
 
     <section id="channelsPanel" class="panel hidden">
       <div class="panel-header">
-        <h3>القنوات والمكتبة ومزايا تيليجرام</h3>
+        <div>
+          <h3>📢 القنوات والمجموعات والمكتبة</h3>
+          <p style="font-size:12px;color:var(--muted);">يبقى محتوى القنوات والمجموعات منظماً داخل هذا القسم فقط لخصوصية وتنظيم أفضل.</p>
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-primary" onclick="createWebChannel()">+ قناة جديدة</button>
+          <button class="btn btn-primary" onclick="createWebChannel()">+ قناة أو مجموعة جديدة</button>
           <label class="btn btn-secondary" style="cursor:pointer;">
             📄 رفع كتاب / شرائح
             <input type="file" accept=".pdf,image/*" style="display:none;" onchange="handleWebFileUpload(event, false)" />
           </label>
         </div>
       </div>
+      <div id="webChannelTypeFilters" class="tabs" style="margin-bottom:8px;">
+        <button class="tab-btn active" id="chFilterAll" onclick="setWebChannelTypeFilter('all')">الكل</button>
+        <button class="tab-btn" id="chFilterBroadcast" onclick="setWebChannelTypeFilter('broadcast')">📢 القنوات</button>
+        <button class="tab-btn" id="chFilterGroups" onclick="setWebChannelTypeFilter('group')">💬 المجموعات</button>
+      </div>
       <div id="webChannelsBar" class="tabs"></div>
       <div id="webPinnedBanner" class="item-card hidden" style="margin-bottom:10px;border-color:var(--primary);"></div>
       <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <input id="channelPostInput" placeholder="اكتب منشوراً أو إعلاناً في القناة..." onkeydown="if(event.key==='Enter') publishWebPost()" />
+        <input id="channelPostInput" placeholder="اكتب منشوراً أو رسالة داخل هذه القناة أو المجموعة..." onkeydown="if(event.key==='Enter') publishWebPost()" />
         <button class="btn btn-primary" onclick="publishWebPost()">نشر</button>
       </div>
       <div id="channelPostsList" class="meeting-list"></div>
-      <h4 style="margin:18px 0 10px;">🔖 الرسائل المحفوظة (تيليجرام)</h4>
+      <h4 style="margin:18px 0 10px;">🔖 الرسائل المحفوظة</h4>
       <div id="webSavedList" class="meeting-list"></div>
       <h4 style="margin:18px 0 10px;">📚 ملفات المكتبة والكتب المرفوعة</h4>
       <div id="webLibraryList" class="meeting-list"></div>
@@ -419,7 +445,7 @@
           <button class="btn btn-primary" onclick="sendWebGlobalBroadcast()">بث وتثبيت</button>
         </div>
       </div>
-      <h4 style="margin:10px 0;">🔗 رموز الدعوة المؤقتة (تيليجرام)</h4>
+      <h4 style="margin:10px 0;">🔗 رموز الدعوة المؤقتة</h4>
       <div id="webInvitesList" class="meeting-list"></div>
     </section>
 
@@ -558,10 +584,11 @@
       document.documentElement.setAttribute('data-theme', savedTheme);
       updateThemeLabel();
       if (!getUsers().length) {
-        saveUsers([{ id: Date.now(), name: 'المشرف الرئيسي', email: 'admin@madasadaf.com', role: 'مدير', dept: 'إدارة التدريب' }]);
+        saveUsers([{ id: Date.now(), name: 'المدير العام والمطور', email: 'skandar.Iraqi@gmail.com', role: 'مدير', dept: 'الإدارة العامة والتطوير' }]);
       }
       renderUsers();
       renderMeetings();
+      renderWebConnect();
       updateActiveUserHeader();
       const params = new URLSearchParams(window.location.search);
       const roomParam = params.get('room');
@@ -615,12 +642,13 @@
       return 'LIQ-' + digits + '-' + suf;
     }
     let webChannels = [
-      { id: 1, name: 'الإعلانات الرسمية (بث)', broadcast: true, posts: [{ id: 101, author: 'المشرف الرئيسي', text: 'مرحباً بكم في قناة الإعلانات الرسمية على نمط تيليجرام!', pinned: true, views: 14, reactions: { '👏': 3, '🔥': 2 } }] },
-      { id: 2, name: 'عام', broadcast: false, posts: [{ id: 102, author: 'نظام مَدَى سَدْف', text: 'يمكنكم تثبيت الرسائل والتفاعل بالرموز وحفظ المنشورات في الرسائل المحفوظة.', pinned: false, views: 9, reactions: { '👍': 2 } }] },
+      { id: 1, name: 'الإعلانات الرسمية (بث)', broadcast: true, posts: [{ id: 101, author: 'المدير العام والمطور', text: 'مرحباً بكم في قناة الإعلانات الرسمية على منصة مَدَى سَدْف!', pinned: true, views: 14, reactions: { '👏': 3, '🔥': 2 }, comments: [] }] },
+      { id: 2, name: 'المجتمع العام', broadcast: false, posts: [{ id: 102, author: 'فريق مَدَى سَدْف', text: 'يمكنكم التفاعل والتعليق على المنشورات وحفظ الرسائل المهمة داخل القنوات والمجموعات.', pinned: false, views: 9, reactions: { '👍': 2 }, comments: [] }] },
       { id: 3, name: 'التدريب وورش العمل', broadcast: false, posts: [] },
       { id: 4, name: 'مكتبة الكتب والمراجع', broadcast: false, posts: [] }
     ];
     let activeWebChannelId = 1;
+    let webChannelTypeFilter = 'all';
     let webLibraryFiles = [];
     let webSavedMessages = [];
     let webInviteCodes = [{ code: 'MSDF-INV-WELCOME', role: 'مشارك', active: true }];
@@ -631,6 +659,8 @@
     const STORAGE_DMS = 'liqaa_web_dms_v1';
     const STORAGE_CALL_LOGS = 'liqaa_web_call_logs_v1';
     const STORAGE_SUPPORT = 'liqaa_web_support_v1';
+    const STORAGE_STORIES = 'madasadaf_web_stories_v1';
+    const STORAGE_REPORTS = 'madasadaf_web_reports_v1';
     let activeWebDmPeerId = null;
     let deferredInstallPrompt = null;
 
@@ -649,7 +679,7 @@
     function openPairPhoneModal() {
       openModal(`
         <h3>🔗 ربط مَدَى سَدْف ويب بحسابك على الهاتف</h3>
-        <p style="font-size:13px;color:var(--muted);">أسوةً بتطبيق واتساب ويب وتيليجرام ويب: افتح تطبيق <strong>مَدَى سَدْف</strong> على هاتفك ← بوابة <strong>«مَدَى سَدْف ويب»</strong> ← انسخ رمز الربط (مثل MSDF-XXXX-1234) وأدخله هنا:</p>
+        <p style="font-size:13px;color:var(--muted);">لربط المتصفح بهاتفك: افتح تطبيق <strong>مَدَى سَدْف</strong> على هاتفك ← بوابة <strong>«مَدَى سَدْف ويب»</strong> ← انسخ رمز الربط (مثل MSDF-XXXX-1234) وأدخله هنا:</p>
         <div class="form-group">
           <label>رمز الربط السريع</label>
           <input id="webPairCodeInput" placeholder="مثال: MSDF-ABCD-4821" style="direction:ltr;text-align:center;font-weight:800;letter-spacing:1px;" />
@@ -876,7 +906,160 @@
       location.reload();
     }
 
+    function getWebStories() {
+      const now = Date.now();
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(STORAGE_STORIES) || '[]'); } catch {}
+      return list.filter(s => (s.expiresAt || 0) > now);
+    }
+    function saveWebStories(list) { localStorage.setItem(STORAGE_STORIES, JSON.stringify(list)); }
+
+    function renderWebStories() {
+      const bar = document.getElementById('webStoriesBar');
+      if (!bar) return;
+      bar.innerHTML = '';
+      const addBtn = document.createElement('button');
+      addBtn.className = 'btn btn-primary';
+      addBtn.style.whiteSpace = 'nowrap';
+      addBtn.textContent = '+ حالتي';
+      addBtn.onclick = openPublishStoryModal;
+      bar.appendChild(addBtn);
+
+      const stories = getWebStories();
+      if (!stories.length) {
+        const hint = document.createElement('span');
+        hint.style.fontSize = '12px';
+        hint.style.color = 'var(--muted)';
+        hint.style.alignSelf = 'center';
+        hint.textContent = 'شارك أول حالة يومية مع الأصدقاء والأعضاء...';
+        bar.appendChild(hint);
+        return;
+      }
+      stories.forEach(s => {
+        const pill = document.createElement('button');
+        pill.className = 'btn btn-ghost';
+        pill.style.whiteSpace = 'nowrap';
+        pill.style.borderColor = 'var(--primary)';
+        pill.textContent = (s.emoji || '✨') + ' ' + s.author;
+        pill.onclick = () => viewWebStoryModal(s.id);
+        bar.appendChild(pill);
+      });
+    }
+
+    function openPublishStoryModal() {
+      openModal(`
+        <h3>✨ نشر حالة يومية (24 ساعة)</h3>
+        <div class="form-group"><label>الرمز التعبيري</label>
+          <select id="wsEmoji"><option>✨</option><option>🌟</option><option>📚</option><option>☕</option><option>🎯</option><option>🤍</option></select>
+        </div>
+        <div class="form-group"><label>نص الحالة</label><input id="wsCaption" placeholder="شارك لحظتك أو فكرتك اليوم..." /></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button class="btn btn-ghost" onclick="closeModal()">إلغاء</button>
+          <button class="btn btn-primary" onclick="confirmPublishWebStory()">نشر الحالة</button>
+        </div>
+      `);
+    }
+
+    function confirmPublishWebStory() {
+      const caption = (document.getElementById('wsCaption').value || '').trim();
+      const emoji = document.getElementById('wsEmoji').value || '✨';
+      if (!caption) { showToast('اكتب نص الحالة أولاً'); return; }
+      const stories = getWebStories();
+      stories.unshift({
+        id: Date.now(),
+        author: getActiveUser().name,
+        emoji,
+        caption,
+        likes: 0,
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000
+      });
+      saveWebStories(stories);
+      closeModal();
+      renderWebStories();
+      showToast('تم نشر حالتك اليومية لمدة 24 ساعة ✨');
+    }
+
+    function viewWebStoryModal(storyId) {
+      const stories = getWebStories();
+      const s = stories.find(x => x.id === storyId);
+      if (!s) return;
+      openModal(`
+        <div style="text-align:center;padding:18px;border-radius:16px;background:linear-gradient(135deg,#0b6e5c,#14364d);color:#fff;">
+          <div style="font-size:38px;margin-bottom:8px;">${s.emoji || '✨'}</div>
+          <p style="font-size:16px;font-weight:700;margin-bottom:8px;"></p>
+          <span style="font-size:12px;opacity:0.85;">بواسطة: ${s.author}</span>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="likeWebStory(${s.id})">❤️ إعجاب (${s.likes || 0})</button>
+          <button class="btn btn-ghost" onclick="reportWebItem('story', ${s.id}, '${(s.author || '').replace(/'/g, '')}')">🚩 إبلاغ</button>
+          <button class="btn btn-ghost" onclick="closeModal()">إغلاق</button>
+        </div>
+      `);
+      const pEl = document.querySelector('#modalContainer p');
+      if (pEl) pEl.textContent = s.caption;
+    }
+
+    function likeWebStory(storyId) {
+      const stories = getWebStories();
+      const s = stories.find(x => x.id === storyId);
+      if (s) { s.likes = (s.likes || 0) + 1; saveWebStories(stories); viewWebStoryModal(storyId); }
+    }
+
+    function reportWebItem(type, id, owner) {
+      const reason = prompt('سبب الإبلاغ عن المحتوى (مثال: محتوى مزعج أو مسيء):');
+      if (!reason || !reason.trim()) return;
+      let reps = [];
+      try { reps = JSON.parse(localStorage.getItem(STORAGE_REPORTS) || '[]'); } catch {}
+      reps.unshift({ id: Date.now(), type, targetId: id, owner, reason: reason.trim(), at: new Date().toLocaleString('ar-EG') });
+      localStorage.setItem(STORAGE_REPORTS, JSON.stringify(reps.slice(0, 100)));
+      closeModal();
+      showToast('تم إرسال البلاغ للإدارة بنجاح — شكراً لمساهمتك في أمان المجتمع');
+    }
+
+    let activeWebInboxFolder = 'الكل';
+    function getThreadSettingsMap() {
+      try { return JSON.parse(localStorage.getItem('madasadaf_thread_settings') || '{}'); } catch (e) { return {}; }
+    }
+    function saveThreadSettingsMap(map) {
+      try { localStorage.setItem('madasadaf_thread_settings', JSON.stringify(map)); } catch (e) {}
+    }
+    function getPeerSetting(peerId) {
+      const m = getThreadSettingsMap();
+      return m[String(peerId)] || { pinned: false, archived: false, folder: 'عام', disappearingMs: 0 };
+    }
+    function updatePeerSetting(peerId, patch) {
+      const m = getThreadSettingsMap();
+      const cur = m[String(peerId)] || { pinned: false, archived: false, folder: 'عام', disappearingMs: 0 };
+      m[String(peerId)] = Object.assign({}, cur, patch);
+      saveThreadSettingsMap(m);
+    }
+    function requestWebPushAlerts() {
+      if (!('Notification' in window)) { showToast('المتصفح لا يدعم إشعارات سطح المكتب'); return; }
+      Notification.requestPermission().then(p => {
+        if (p === 'granted') {
+          showToast('تم تفعيل إشعارات الرسائل والمكالمات الفورية');
+          try { new Notification('مَدَى سَدْف', { body: 'تم تفعيل تنبيهات الرسائل الخاصة والمكالمات بنجاح' }); } catch (e) {}
+        } else {
+          showToast('لم يتم منح إذن الإشعارات في المتصفح');
+        }
+      });
+    }
+    function notifyWebEvent(title, body) {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try { new Notification(title, { body }); } catch (e) {}
+      }
+    }
+    function purgeExpiredWebDms() {
+      const now = Date.now();
+      const dms = getDms();
+      const filtered = dms.filter(m => !m.expiresAt || m.expiresAt > now);
+      if (filtered.length !== dms.length) saveDms(filtered);
+      return filtered;
+    }
+
     function renderWebConnect() {
+      purgeExpiredWebDms();
+      renderWebStories();
       const me = getActiveUser();
       const others = getUsers().filter(u => u.id !== me.id);
       const follows = getFollows();
@@ -884,21 +1067,58 @@
       const followersCount = follows.filter(f => f.followingId === me.id).length;
       document.getElementById('connectStatsLine').textContent = 'أتابعهم: ' + followingCount + ' • المتابعون: ' + followersCount + ' • الأعضاء: ' + others.length;
 
+      const archivedCount = others.filter(u => getPeerSetting(u.id).archived).length;
+      const folderBar = document.getElementById('webInboxFolders');
+      if (folderBar) {
+        folderBar.innerHTML = '';
+        const tabs = [
+          { key: 'الكل', label: 'الكل' },
+          { key: 'الأصدقاء', label: 'الأصدقاء' },
+          { key: 'العمل', label: 'العمل' },
+          { key: 'المؤرشفة', label: archivedCount > 0 ? ('المؤرشفة (' + archivedCount + ')') : 'المؤرشفة' }
+        ];
+        tabs.forEach(t => {
+          const b = document.createElement('button');
+          b.className = 'tab-btn' + (activeWebInboxFolder === t.key ? ' active' : '');
+          b.textContent = t.label;
+          b.onclick = () => { activeWebInboxFolder = t.key; renderWebConnect(); };
+          folderBar.appendChild(b);
+        });
+      }
+
+      const visiblePeers = others.filter(u => {
+        const st = getPeerSetting(u.id);
+        if (activeWebInboxFolder === 'المؤرشفة') return st.archived;
+        if (st.archived) return false;
+        if (activeWebInboxFolder === 'الأصدقاء') return st.folder === 'الأصدقاء';
+        if (activeWebInboxFolder === 'العمل') return st.folder === 'العمل';
+        return true;
+      }).sort((a, b) => Number(getPeerSetting(b.id).pinned) - Number(getPeerSetting(a.id).pinned));
+
       const list = document.getElementById('connectPeersList');
       list.innerHTML = '';
-      if (!others.length) {
+      if (!visiblePeers.length) {
         const empty = document.createElement('p');
         empty.style.color = 'var(--muted)';
-        empty.textContent = 'لا يوجد أعضاء آخرون بعد. اضغط "+ إضافة حساب عضو للتواصل" لإنشاء حساب آخر وبدء المراسلة أو الاتصال.';
+        empty.textContent = others.length ? 'لا توجد محادثات في هذا المجلد حالياً.' : 'لا يوجد أعضاء آخرون بعد. اضغط "+ إضافة حساب عضو للتواصل" لإنشاء حساب آخر وبدء المراسلة أو الاتصال.';
         list.appendChild(empty);
       } else {
-        others.forEach(u => {
+        visiblePeers.forEach(u => {
           const isFollowing = follows.some(f => f.followerId === me.id && f.followingId === u.id);
+          const st = getPeerSetting(u.id);
           const card = document.createElement('div'); card.className = 'item-card';
           const info = document.createElement('div');
-          const h = document.createElement('strong'); h.textContent = u.name;
+          const h = document.createElement('strong');
+          h.textContent = (st.pinned ? '📌 ' : '') + u.name + (st.disappearingMs > 0 ? ' ⏳' : '');
+          const presence = document.createElement('span');
+          presence.style.fontSize = '11px';
+          presence.style.color = '#16a34a';
+          presence.style.fontWeight = '700';
+          presence.style.marginRight = '8px';
+          presence.textContent = u.statusText || '🟢 متصل الآن';
+          h.appendChild(presence);
           const m = document.createElement('p'); m.style.fontSize = '12px'; m.style.color = 'var(--muted)';
-          m.textContent = u.role + ' • ' + (u.dept || 'عام');
+          m.textContent = u.role + ' • ' + (u.dept || 'عام') + (st.folder !== 'عام' ? (' • مجلد: ' + st.folder) : '');
           info.append(h, m);
 
           const acts = document.createElement('div'); acts.style.display = 'flex'; acts.style.gap = '6px'; acts.style.flexWrap = 'wrap';
@@ -909,18 +1129,43 @@
           const chatBtn = document.createElement('button'); chatBtn.className = 'btn btn-ghost'; chatBtn.textContent = '💬 محادثة';
           chatBtn.onclick = () => { activeWebDmPeerId = u.id; renderWebDmThread(); };
 
+          const pinBtn = document.createElement('button'); pinBtn.className = 'btn btn-ghost';
+          pinBtn.textContent = st.pinned ? 'إلغاء التثبيت' : '📌 تثبيت';
+          pinBtn.onclick = () => { updatePeerSetting(u.id, { pinned: !st.pinned, archived: false }); renderWebConnect(); };
+
+          const folderBtn = document.createElement('button'); folderBtn.className = 'btn btn-ghost';
+          folderBtn.textContent = '📁 ' + st.folder;
+          folderBtn.onclick = () => {
+            const nextFolder = st.folder === 'عام' ? 'الأصدقاء' : (st.folder === 'الأصدقاء' ? 'العمل' : 'عام');
+            updatePeerSetting(u.id, { folder: nextFolder });
+            showToast('تم نقل المحادثة إلى مجلد: ' + nextFolder);
+            renderWebConnect();
+          };
+
+          const archBtn = document.createElement('button'); archBtn.className = 'btn btn-ghost';
+          archBtn.textContent = st.archived ? 'استعادة' : '🗄️ أرشفة';
+          archBtn.onclick = () => { updatePeerSetting(u.id, { archived: !st.archived, pinned: false }); renderWebConnect(); };
+
           const audioBtn = document.createElement('button'); audioBtn.className = 'btn btn-ghost'; audioBtn.textContent = '📞 صوتي';
           audioBtn.onclick = () => { activeWebDmPeerId = u.id; startWebDirectCall(false); };
 
           const videoBtn = document.createElement('button'); videoBtn.className = 'btn btn-secondary'; videoBtn.textContent = '🎥 فيديو';
           videoBtn.onclick = () => { activeWebDmPeerId = u.id; startWebDirectCall(true); };
 
-          acts.append(fBtn, chatBtn, audioBtn, videoBtn);
+          acts.append(fBtn, chatBtn, pinBtn, folderBtn, archBtn, audioBtn, videoBtn);
           card.append(info, acts); list.appendChild(card);
         });
       }
       renderWebDmThread();
       renderWebCallLogs();
+    }
+
+    function changeWebDisappearingTimer(val) {
+      if (!activeWebDmPeerId) return;
+      const ms = Number(val) || 0;
+      updatePeerSetting(activeWebDmPeerId, { disappearingMs: ms });
+      showToast(ms > 0 ? 'تم تفعيل مؤقت اختفاء الرسائل تلقائياً' : 'تم إيقاف مؤقت اختفاء الرسائل');
+      renderWebConnect();
     }
 
     function toggleWebFollow(peer) {
@@ -944,9 +1189,22 @@
       const peer = getUsers().find(u => u.id === activeWebDmPeerId);
       if (!peer) { box.classList.add('hidden'); return; }
       box.classList.remove('hidden');
-      document.getElementById('webDmPeerTitle').textContent = 'محادثة خاصة مع ' + peer.name;
+      document.getElementById('webDmPeerTitle').textContent = 'محادثة خاصة مع ' + peer.name + ' • ' + (peer.statusText || '🟢 متصل الآن');
+      const st = getPeerSetting(peer.id);
+      const sel = document.getElementById('webDmDisappearingSelect');
+      if (sel) sel.value = String(st.disappearingMs || 0);
+      const banner = document.getElementById('webDmDisappearingBanner');
+      if (banner) {
+        if (st.disappearingMs > 0) {
+          banner.classList.remove('hidden');
+          const lbl = st.disappearingMs === 60000 ? 'دقيقة واحدة' : st.disappearingMs === 3600000 ? 'ساعة واحدة' : st.disappearingMs === 86400000 ? '24 ساعة' : '7 أيام';
+          banner.textContent = '⏳ الرسائل ذاتية الاختفاء مفعّلة في هذه المحادثة • تختفي الرسائل الجديدة بعد ' + lbl;
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
       const key = Math.min(me.id, peer.id) + '_' + Math.max(me.id, peer.id);
-      const msgs = getDms().filter(m => m.key === key);
+      const msgs = purgeExpiredWebDms().filter(m => m.key === key);
       const wrap = document.getElementById('webDmMessages');
       wrap.innerHTML = '';
       if (!msgs.length) {
@@ -959,7 +1217,7 @@
           const div = document.createElement('div');
           div.className = 'chat-msg' + (isMe ? ' me' : '');
           const hdr = document.createElement('strong'); hdr.style.fontSize = '12px';
-          hdr.textContent = (isMe ? 'أنت' : m.senderName) + ' • ' + m.time;
+          hdr.textContent = (isMe ? 'أنت' : m.senderName) + ' • ' + m.time + (m.expiresAt ? ' • ⏳' : '');
           const body = document.createElement('p'); body.style.fontSize = '14px'; body.textContent = m.text;
           div.append(hdr, body);
           if (m.callRoomCode) {
@@ -969,10 +1227,183 @@
             jBtn.onclick = () => joinRoomByCode(m.callRoomCode, m.text, { muteV: !m.isVideo, quality: m.isVideo ? '720' : 'audio' });
             div.appendChild(jBtn);
           }
+          const fwdBtn = document.createElement('button');
+          fwdBtn.className = 'btn btn-ghost';
+          fwdBtn.style.padding = '3px 8px';
+          fwdBtn.style.fontSize = '11px';
+          fwdBtn.style.marginTop = '4px';
+          fwdBtn.textContent = '↪️ تحويل';
+          fwdBtn.onclick = () => openWebForwardModal(m.text, isMe ? 'رسالتك' : m.senderName);
+          div.appendChild(fwdBtn);
           wrap.appendChild(div);
         });
         wrap.scrollTop = wrap.scrollHeight;
       }
+    }
+
+    function openWebForwardModal(text, sourceLabel) {
+      const me = getActiveUser();
+      const peers = getUsers().filter(u => u.id !== me.id);
+      const mc = document.getElementById('modalContainer');
+      mc.innerHTML = '';
+      const box = document.createElement('div');
+      box.className = 'modal';
+      const title = document.createElement('h3');
+      title.textContent = '↪️ إعادة توجيه الرسالة';
+      const preview = document.createElement('p');
+      preview.style.fontSize = '13px';
+      preview.style.color = 'var(--muted)';
+      preview.style.background = 'var(--surface-alt)';
+      preview.style.padding = '10px';
+      preview.style.borderRadius = '12px';
+      preview.textContent = text.slice(0, 140);
+
+      const list = document.createElement('div');
+      list.style.display = 'flex';
+      list.style.flexDirection = 'column';
+      list.style.gap = '8px';
+      list.style.maxHeight = '260px';
+      list.style.overflowY = 'auto';
+
+      const savedBtn = document.createElement('button');
+      savedBtn.className = 'btn btn-secondary';
+      savedBtn.textContent = '🔖 حفظ في الرسائل المحفوظة';
+      savedBtn.onclick = () => {
+        webSavedMessages.unshift({ title: 'محوّلة من ' + sourceLabel, text });
+        renderWebChannels();
+        closeModal();
+        showToast('تم حفظ نسخة في الرسائل المحفوظة');
+      };
+      list.appendChild(savedBtn);
+
+      peers.forEach(p => {
+        const b = document.createElement('button');
+        b.className = 'btn btn-ghost';
+        b.style.justifyContent = 'space-between';
+        b.textContent = '↪️ ' + p.name + ' (' + (p.statusText || '🟢 متصل الآن') + ')';
+        b.onclick = () => {
+          const key = Math.min(me.id, p.id) + '_' + Math.max(me.id, p.id);
+          const st = getPeerSetting(p.id);
+          const expiresAt = st.disappearingMs > 0 ? (Date.now() + st.disappearingMs) : 0;
+          const dms = purgeExpiredWebDms();
+          dms.push({
+            id: Date.now(),
+            key,
+            senderId: me.id,
+            senderName: me.name,
+            text: '↪️ رسالة محوّلة من ' + sourceLabel + ':\n' + text,
+            expiresAt,
+            time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+          });
+          saveDms(dms);
+          activeWebDmPeerId = p.id;
+          closeModal();
+          switchDashTab('connect');
+          renderWebDmThread();
+          showToast('تمت إعادة التوجيه إلى ' + p.name);
+        };
+        list.appendChild(b);
+      });
+
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'btn btn-ghost';
+      closeBtn.textContent = 'إغلاق';
+      closeBtn.onclick = closeModal;
+      box.append(title, preview, list, closeBtn);
+      mc.appendChild(box);
+      mc.classList.remove('hidden');
+    }
+
+    function openWebGlobalSearchModal() {
+      const mc = document.getElementById('modalContainer');
+      mc.innerHTML = '';
+      const box = document.createElement('div');
+      box.className = 'modal';
+      const title = document.createElement('h3');
+      title.textContent = '🔍 البحث الشامل في مَدَى سَدْف';
+      const inp = document.createElement('input');
+      inp.placeholder = 'ابحث في الأعضاء، المحادثات، القنوات، والاجتماعات...';
+      const results = document.createElement('div');
+      results.style.display = 'flex';
+      results.style.flexDirection = 'column';
+      results.style.gap = '8px';
+      results.style.maxHeight = '320px';
+      results.style.overflowY = 'auto';
+
+      const runSearch = () => {
+        const q = inp.value.trim().toLowerCase();
+        results.innerHTML = '';
+        if (!q) {
+          const hint = document.createElement('p');
+          hint.style.fontSize = '13px';
+          hint.style.color = 'var(--muted)';
+          hint.textContent = 'اكتب كلمة للبحث الفوري في جميع أقسام المنصة.';
+          results.appendChild(hint);
+          return;
+        }
+        const me = getActiveUser();
+        let count = 0;
+        getUsers().filter(u => u.id !== me.id && ((u.name || '').toLowerCase().includes(q) || (u.dept || '').toLowerCase().includes(q))).forEach(u => {
+          count++;
+          const b = document.createElement('button');
+          b.className = 'btn btn-ghost';
+          b.textContent = '👤 عضو: ' + u.name + ' • ' + (u.statusText || '🟢 متصل الآن');
+          b.onclick = () => { closeModal(); switchDashTab('connect'); activeWebDmPeerId = u.id; renderWebDmThread(); };
+          results.appendChild(b);
+        });
+        purgeExpiredWebDms().filter(m => (m.text || '').toLowerCase().includes(q)).slice(0, 8).forEach(m => {
+          count++;
+          const keyParts = (m.key || '').split('_').map(Number);
+          const peerId = m.senderId === me.id ? keyParts.find(id => id && id !== me.id) : m.senderId;
+          const b = document.createElement('button');
+          b.className = 'btn btn-ghost';
+          b.textContent = '💬 رسالة (' + m.senderName + '): ' + m.text.slice(0, 50);
+          b.onclick = () => {
+            closeModal();
+            switchDashTab('connect');
+            if (peerId) {
+              activeWebDmPeerId = peerId;
+              renderWebDmThread();
+            }
+          };
+          results.appendChild(b);
+        });
+        webChannels.filter(c => (c.name || '').toLowerCase().includes(q)).forEach(c => {
+          count++;
+          const b = document.createElement('button');
+          b.className = 'btn btn-ghost';
+          b.textContent = (c.broadcast ? '📢 قناة: ' : '💬 مجموعة: ') + c.name;
+          b.onclick = () => { closeModal(); activeWebChannelId = c.id; switchDashTab('channels'); renderWebChannels(); };
+          results.appendChild(b);
+        });
+        getMeetings().filter(mt => (mt.title || '').toLowerCase().includes(q) || (mt.code || '').toLowerCase().includes(q)).forEach(mt => {
+          count++;
+          const b = document.createElement('button');
+          b.className = 'btn btn-ghost';
+          b.textContent = '🎥 اجتماع: ' + mt.title + ' (' + mt.code + ')';
+          b.onclick = () => { closeModal(); openPreJoinModal(mt.code, mt.title); };
+          results.appendChild(b);
+        });
+        if (!count) {
+          const empty = document.createElement('p');
+          empty.style.fontSize = '13px';
+          empty.style.color = 'var(--muted)';
+          empty.textContent = 'لا توجد نتائج مطابقة للبحث.';
+          results.appendChild(empty);
+        }
+      };
+
+      inp.oninput = runSearch;
+      runSearch();
+
+      const closeBtn = document.createElement('button');
+      closeBtn.className = 'btn btn-ghost';
+      closeBtn.textContent = 'إغلاق';
+      closeBtn.onclick = closeModal;
+      box.append(title, inp, results, closeBtn);
+      mc.appendChild(box);
+      mc.classList.remove('hidden');
+      setTimeout(() => inp.focus(), 50);
     }
 
     function sendWebDirectMessage() {
@@ -982,8 +1413,10 @@
       const peer = getUsers().find(u => u.id === activeWebDmPeerId);
       if (!text || !peer) return;
       const key = Math.min(me.id, peer.id) + '_' + Math.max(me.id, peer.id);
-      const dms = getDms();
-      dms.push({ id: Date.now(), key, senderId: me.id, senderName: me.name, text, time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) });
+      const st = getPeerSetting(peer.id);
+      const expiresAt = st.disappearingMs > 0 ? (Date.now() + st.disappearingMs) : 0;
+      const dms = purgeExpiredWebDms();
+      dms.push({ id: Date.now(), key, senderId: me.id, senderName: me.name, text, expiresAt, time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) });
       saveDms(dms);
       inp.value = '';
       renderWebDmThread();
@@ -996,10 +1429,13 @@
       const roomCode = 'CALL-' + Math.floor(1000 + Math.random() * 9000) + '-' + Math.random().toString(36).substring(2, 5).toUpperCase();
       const label = (isVideo ? 'مكالمة فيديو مباشرة مع ' : 'مكالمة صوتية مباشرة مع ') + peer.name;
       const key = Math.min(me.id, peer.id) + '_' + Math.max(me.id, peer.id);
+      const st = getPeerSetting(peer.id);
+      const expiresAt = st.disappearingMs > 0 ? (Date.now() + st.disappearingMs) : 0;
       const time = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
-      const dms = getDms();
-      dms.push({ id: Date.now(), key, senderId: me.id, senderName: me.name, text: label, callRoomCode: roomCode, isVideo, time });
+      const dms = purgeExpiredWebDms();
+      dms.push({ id: Date.now(), key, senderId: me.id, senderName: me.name, text: label, callRoomCode: roomCode, isVideo, expiresAt, time });
       saveDms(dms);
+      notifyWebEvent(isVideo ? 'مكالمة فيديو • مَدَى سَدْف' : 'مكالمة صوتية • مَدَى سَدْف', label);
       const logs = getCallLogs();
       logs.unshift({ id: Date.now(), peerName: peer.name, roomCode, isVideo, time: new Date().toLocaleString('ar-EG') });
       saveCallLogs(logs);
@@ -1068,17 +1504,36 @@
       fireAlert('تعميم رسمي جديد', 'تم نشر وتثبيت الإعلان في قناة الإعلانات الرسمية');
     }
 
+    function setWebChannelTypeFilter(filterType) {
+      webChannelTypeFilter = filterType;
+      ['All','Broadcast','Groups'].forEach(k => {
+        const el = document.getElementById('chFilter' + k);
+        if (el) el.classList.toggle('active',
+          (k === 'All' && filterType === 'all') ||
+          (k === 'Broadcast' && filterType === 'broadcast') ||
+          (k === 'Groups' && filterType === 'group')
+        );
+      });
+      renderWebChannels();
+    }
+
     function renderWebChannels() {
+      const visibleChannels = webChannels.filter(c =>
+        webChannelTypeFilter === 'all' ||
+        (webChannelTypeFilter === 'broadcast' && c.broadcast) ||
+        (webChannelTypeFilter === 'group' && !c.broadcast)
+      );
       const bar = document.getElementById('webChannelsBar');
       bar.innerHTML = '';
-      webChannels.forEach(c => {
+      visibleChannels.forEach(c => {
         const b = document.createElement('button');
         b.className = 'tab-btn' + (c.id === activeWebChannelId ? ' active' : '');
-        b.textContent = (c.broadcast ? '📢 ' : '# ') + c.name;
+        b.textContent = (c.broadcast ? '📢 ' : '💬 ') + c.name;
         b.onclick = () => { activeWebChannelId = c.id; renderWebChannels(); };
         bar.appendChild(b);
       });
-      const ch = webChannels.find(c => c.id === activeWebChannelId) || webChannels[0];
+      const ch = visibleChannels.find(c => c.id === activeWebChannelId) || visibleChannels[0] || webChannels[0];
+      if (ch) activeWebChannelId = ch.id;
       const pinned = (ch.posts || []).find(p => p.pinned);
       const pinBanner = document.getElementById('webPinnedBanner');
       if (pinned) {
@@ -1090,7 +1545,9 @@
       const postsEl = document.getElementById('channelPostsList');
       postsEl.innerHTML = '';
       (ch.posts || []).forEach(p => {
+        p.comments = p.comments || [];
         const card = document.createElement('div'); card.className = 'item-card';
+        card.style.flexDirection = 'column'; card.style.alignItems = 'stretch';
         const d = document.createElement('div'); d.style.flex = '1';
         const h = document.createElement('strong'); h.textContent = (p.pinned ? '📌 ' : '') + p.author + ' • 👁 ' + (p.views || 1);
         const t = document.createElement('p'); t.textContent = p.text;
@@ -1103,12 +1560,36 @@
           rb.onclick = () => { p.reactions = p.reactions || {}; p.reactions[em] = (p.reactions[em] || 0) + 1; renderWebChannels(); };
           acts.appendChild(rb);
         });
+        const cmtBtn = document.createElement('button'); cmtBtn.className = 'btn btn-ghost';
+        cmtBtn.textContent = '💬 تعليق (' + p.comments.length + ')';
+        cmtBtn.onclick = () => {
+          const reply = prompt('اكتب تعليقك على المنشور:');
+          if (reply && reply.trim()) {
+            p.comments.push({ author: getActiveUser().name, text: reply.trim() });
+            renderWebChannels();
+          }
+        };
         const pinBtn = document.createElement('button'); pinBtn.className = 'btn btn-ghost'; pinBtn.textContent = p.pinned ? 'إلغاء التثبيت' : '📌 تثبيت';
         pinBtn.onclick = () => { p.pinned = !p.pinned; renderWebChannels(); };
         const saveBtn = document.createElement('button'); saveBtn.className = 'btn btn-ghost'; saveBtn.textContent = '🔖 حفظ';
         saveBtn.onclick = () => { webSavedMessages.unshift({ title: ch.name + ' — ' + p.author, text: p.text }); renderWebChannels(); showToast('تم الحفظ في الرسائل المحفوظة'); };
-        acts.append(pinBtn, saveBtn);
-        card.append(d, acts); postsEl.appendChild(card);
+        const fwdBtn = document.createElement('button'); fwdBtn.className = 'btn btn-ghost'; fwdBtn.textContent = '↪️ تحويل';
+        fwdBtn.onclick = () => openWebForwardModal(p.text, ch.name + ' — ' + p.author);
+        const repBtn = document.createElement('button'); repBtn.className = 'btn btn-ghost'; repBtn.textContent = '🚩 إبلاغ';
+        repBtn.onclick = () => reportWebItem('منشور', p.id, p.author);
+        acts.append(cmtBtn, pinBtn, saveBtn, fwdBtn, repBtn);
+        card.append(d, acts);
+        if (p.comments.length) {
+          const cBox = document.createElement('div');
+          cBox.style.marginTop = '8px'; cBox.style.paddingTop = '8px'; cBox.style.borderTop = '1px solid var(--border)';
+          p.comments.forEach(cm => {
+            const cp = document.createElement('p'); cp.style.fontSize = '12px'; cp.style.color = 'var(--muted)';
+            cp.textContent = '💬 ' + cm.author + ': ' + cm.text;
+            cBox.appendChild(cp);
+          });
+          card.appendChild(cBox);
+        }
+        postsEl.appendChild(card);
       });
       const savedEl = document.getElementById('webSavedList');
       savedEl.innerHTML = '';
@@ -1132,14 +1613,14 @@
     }
 
     function createWebChannel() {
-      const name = prompt('اسم القناة الجديدة:');
+      const name = prompt('اسم القناة أو المجموعة الجديدة:');
       if (!name || !name.trim()) return;
-      const isBroadcast = confirm('هل تريد جعلها قناة بث رسمية على نمط تيليجرام؟');
+      const isBroadcast = confirm('اضغط موافق لإنشاء قناة بث رسمية، أو إلغاء لإنشاء مجموعة نقاش تفاعلية:');
       const id = Date.now();
       webChannels.push({ id, name: name.trim(), broadcast: isBroadcast, posts: [] });
       activeWebChannelId = id;
       renderWebChannels();
-      showToast('تم إنشاء القناة #' + name.trim());
+      showToast('تم إنشاء ' + (isBroadcast ? 'القناة 📢 ' : 'المجموعة 💬 ') + name.trim());
     }
 
     function publishWebPost() {
@@ -1147,7 +1628,7 @@
       if (!inp.value.trim()) return;
       const ch = webChannels.find(c => c.id === activeWebChannelId);
       if (ch) {
-        ch.posts.unshift({ id: Date.now(), author: getActiveUser().name, text: inp.value.trim(), pinned: false, views: 1, reactions: {} });
+        ch.posts.unshift({ id: Date.now(), author: getActiveUser().name, text: inp.value.trim(), pinned: false, views: 1, reactions: {}, comments: [] });
         inp.value = '';
         renderWebChannels();
       }
@@ -1229,7 +1710,7 @@
         const info = document.createElement('div');
         const h4 = document.createElement('h4'); h4.textContent = m.title + ' (' + (m.category || 'اجتماع') + ')';
         const meta = document.createElement('p'); meta.style.fontSize = '13px'; meta.style.color = 'var(--muted)';
-        meta.textContent = 'الموعد: ' + m.dateTime + ' • المدرب: ' + m.host;
+        meta.textContent = 'الموعد: ' + m.dateTime + ' • المضيف: ' + m.host;
         const code = document.createElement('span'); code.className = 'code-pill'; code.textContent = m.roomCode;
         info.append(h4, meta, code);
         const actions = document.createElement('div'); actions.style.display = 'flex'; actions.style.gap = '8px';
@@ -1294,7 +1775,7 @@
     function openJoinModal() {
       openModal(`
         <h3>الانضمام عبر رمز الغرفة</h3>
-        <div class="form-group"><label>رمز الغرفة أو رابط Jitsi</label><input id="joinCodeInput" placeholder="LIQ-4821-ABC" dir="ltr" /></div>
+        <div class="form-group"><label>رمز الغرفة أو رابط الاجتماع</label><input id="joinCodeInput" placeholder="LIQ-4821-ABC" dir="ltr" /></div>
         <div style="display:flex;gap:10px;justify-content:flex-end;">
           <button class="btn btn-ghost" onclick="closeModal()">إلغاء</button>
           <button class="btn btn-secondary" onclick="confirmJoinMeeting()">متابعة لغرفة الاستعداد</button>

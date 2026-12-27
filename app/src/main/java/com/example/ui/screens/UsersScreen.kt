@@ -163,7 +163,7 @@ fun UsersScreen(
                                         text = if (pendingApprovalsCount > 0) {
                                             "يوجد $pendingApprovalsCount طلب تسجيل بانتظار موافقتك • الإحصائيات، الدعوات، الصلاحيات، والسجل"
                                         } else {
-                                            "الإحصائيات، موافقات الحسابات، رموز دعوة تيليجرام، البث العام، وسجل النشاط"
+                                            "الإحصائيات، موافقات الحسابات، رموز الدعوة المؤقتة، البث العام، وسجل النشاط"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)

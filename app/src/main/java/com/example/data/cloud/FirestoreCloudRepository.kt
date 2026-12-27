@@ -2,15 +2,19 @@ package com.example.data.cloud
 
 import android.content.Context
 import android.os.Build
+import java.security.MessageDigest
 import com.example.R
 import com.example.data.local.ActiveSessionEntity
 import com.example.data.local.AdCampaignEntity
 import com.example.data.local.ChannelEntity
 import com.example.data.local.ChannelPostEntity
+import com.example.data.local.ContentReportEntity
 import com.example.data.local.DonationChannelEntity
 import com.example.data.local.DonationPledgeEntity
 import com.example.data.local.MeetingEntity
+import com.example.data.local.PostCommentEntity
 import com.example.data.local.SavedMessageEntity
+import com.example.data.local.SocialStoryEntity
 import com.example.data.local.SupportTicketEntity
 import com.example.data.local.UserEntity
 import com.google.firebase.Firebase
@@ -346,6 +350,78 @@ class FirestoreCloudRepository(context: Context) {
             .handleListenerErrors(path)
     }
 
+    fun observeChannelPosts(channelInviteCode: String): Flow<List<CloudChannelPost>> {
+        val chDocId = sanitizeDocId(channelInviteCode)
+        val path = "channels/$chDocId/posts"
+        return db.collection("channels").document(chDocId).collection("posts")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.mapNotNull { doc ->
+                    doc.toObject(CloudChannelPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+            }
+            .handleListenerErrors(path)
+    }
+
+    fun observePostComments(channelInviteCode: String, post: ChannelPostEntity): Flow<List<CloudPostComment>> {
+        val chDocId = sanitizeDocId(channelInviteCode)
+        val postDocId = deterministicPostDocId(post.authorName, post.content, post.linkedRoomCode)
+        val path = "channels/$chDocId/posts/$postDocId/comments"
+        return db.collection("channels").document(chDocId)
+            .collection("posts").document(postDocId)
+            .collection("comments")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.mapNotNull { doc ->
+                    doc.toObject(CloudPostComment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+            }
+            .handleListenerErrors(path)
+    }
+
+    fun observeCallLogs(uid: String): Flow<List<CloudCallLog>> {
+        val path = "call_logs"
+        return db.collection(path)
+            .whereArrayContains("participantUids", uid)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.mapNotNull { doc ->
+                    doc.toObject(CloudCallLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+            }
+            .handleListenerErrors(path)
+    }
+
+    suspend fun updatePresenceHeartbeat(isOnline: Boolean, hideOnlineStatus: Boolean = false): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val publicPath = "public_profiles/$uid"
+        return try {
+            val emoji = when {
+                hideOnlineStatus -> "⚪"
+                isOnline -> "🟢"
+                else -> "🕒"
+            }
+            val text = when {
+                hideOnlineStatus -> "آخر ظهور مخفي"
+                isOnline -> "متصل الآن"
+                else -> "آخر ظهور مؤخراً"
+            }
+            db.collection("public_profiles").document(uid).update(
+                mapOf(
+                    "statusEmoji" to emoji,
+                    "statusText" to text,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logFirestoreError(e, OperationType.UPDATE, publicPath)
+            Result.failure(e)
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Cloud Write Operations (Result<Unit> + Server Timestamps + Rules Parity)
     // -----------------------------------------------------------------------
@@ -527,7 +603,7 @@ class FirestoreCloudRepository(context: Context) {
     suspend fun publishChannelPostToCloud(channelInviteCode: String, post: ChannelPostEntity): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
         val chDocId = sanitizeDocId(channelInviteCode)
-        val postDocId = sanitizeDocId("post_${System.currentTimeMillis()}_${uid.take(6)}")
+        val postDocId = deterministicPostDocId(post.authorName, post.content, post.linkedRoomCode)
         val path = "channels/$chDocId/posts/$postDocId"
         return try {
             val chRef = db.collection("channels").document(chDocId)
@@ -611,7 +687,9 @@ class FirestoreCloudRepository(context: Context) {
         messageType: String = "text",
         attachedFileName: String? = null,
         callRoomCode: String? = null,
-        videoCall: Boolean = false
+        videoCall: Boolean = false,
+        replyToSnippet: String? = null,
+        expiresAtMillis: Long = 0L
     ): Result<Unit> {
         val senderUid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
         val cleanReceiver = receiverUid.ifBlank { return Result.success(Unit) }
@@ -631,7 +709,9 @@ class FirestoreCloudRepository(context: Context) {
                 attachedFileName = attachedFileName,
                 callRoomCode = callRoomCode,
                 videoCall = videoCall,
-                read = false
+                read = false,
+                replyToSnippet = replyToSnippet,
+                expiresAtMillis = expiresAtMillis
             )
             db.collection("direct_messages").document(docId).set(model.toCreateMap()).await()
             Result.success(Unit)
@@ -912,6 +992,178 @@ class FirestoreCloudRepository(context: Context) {
         } catch (e: Exception) {
             FirestoreErrorHandler.logFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // 24-Hour Social Stories, Channel Post Comments, Blocked Users & UGC Reports
+    // -----------------------------------------------------------------------
+
+    fun observeCloudStories(): Flow<List<CloudSocialStory>> {
+        val path = "stories"
+        return db.collection(path)
+            .snapshots()
+            .map { snapshot ->
+                val now = System.currentTimeMillis()
+                snapshot.documents.mapNotNull { doc ->
+                    doc.toObject(CloudSocialStory::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }.filter { it.expiresAtMillis > now }
+            }
+            .handleListenerErrors(path)
+    }
+
+    suspend fun publishStoryToCloud(story: SocialStoryEntity): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val docId = sanitizeDocId("story_${System.currentTimeMillis()}_${uid.take(6)}")
+        val path = "stories/$docId"
+        return try {
+            val model = CloudSocialStory(
+                authorUid = uid,
+                authorName = story.authorName,
+                authorAvatarColorIndex = story.authorAvatarColorIndex,
+                authorBadge = story.authorBadge,
+                caption = story.caption,
+                emoji = story.emoji,
+                backgroundStyle = story.backgroundStyle,
+                viewsCount = story.viewsCount.coerceAtLeast(1),
+                likesCount = story.likesCount.coerceAtLeast(0),
+                expiresAtMillis = story.expiresAtMillis
+            )
+            db.collection("stories").document(docId).set(model.toCreateMap()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun publishPostCommentToCloud(
+        channelInviteCode: String,
+        post: ChannelPostEntity,
+        comment: PostCommentEntity
+    ): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val chDocId = sanitizeDocId(channelInviteCode)
+        val postDocId = deterministicPostDocId(post.authorName, post.content, post.linkedRoomCode)
+        val commentDocId = sanitizeDocId("cmt_${System.currentTimeMillis()}_${uid.take(6)}")
+        val path = "channels/$chDocId/posts/$postDocId/comments/$commentDocId"
+        return try {
+            val chRef = db.collection("channels").document(chDocId)
+            if (!chRef.get().await().exists()) return Result.success(Unit)
+            val model = CloudPostComment(
+                channelId = chDocId,
+                postId = postDocId,
+                authorUid = uid,
+                authorName = comment.authorName,
+                authorRole = comment.authorRole,
+                content = comment.content
+            )
+            chRef.collection("posts").document(postDocId)
+                .collection("comments").document(commentDocId)
+                .set(model.toCreateMap()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun syncBlockedUserToCloud(
+        blockedUid: String,
+        blockedUserName: String,
+        reason: String
+    ): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val cleanBlocked = sanitizeDocId(blockedUid)
+        val path = "users/$uid/blocked_users/$cleanBlocked"
+        return try {
+            val model = CloudBlockedUser(
+                ownerUid = uid,
+                blockedUid = cleanBlocked,
+                blockedUserName = blockedUserName,
+                reason = reason
+            )
+            db.collection("users").document(uid)
+                .collection("blocked_users").document(cleanBlocked)
+                .set(model.toCreateMap()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeBlockedUserFromCloud(blockedUid: String): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val cleanBlocked = sanitizeDocId(blockedUid)
+        val path = "users/$uid/blocked_users/$cleanBlocked"
+        return try {
+            db.collection("users").document(uid)
+                .collection("blocked_users").document(cleanBlocked)
+                .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeCloudContentReports(): Flow<List<CloudContentReport>> {
+        val path = "content_reports"
+        return db.collection(path)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.mapNotNull { doc ->
+                    doc.toObject(CloudContentReport::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+            }
+            .handleListenerErrors(path)
+    }
+
+    suspend fun submitContentReportToCloud(report: ContentReportEntity): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val docId = sanitizeDocId("rep_${System.currentTimeMillis()}_${uid.take(6)}")
+        val path = "content_reports/$docId"
+        return try {
+            val model = CloudContentReport(
+                reporterUid = uid,
+                reporterName = report.reporterName,
+                targetType = report.targetType,
+                targetId = report.targetId.toString(),
+                targetOwnerName = report.targetOwnerName,
+                contentSnippet = report.contentSnippet,
+                reason = report.reason,
+                status = "قيد المراجعة",
+                adminNotes = ""
+            )
+            db.collection("content_reports").document(docId).set(model.toCreateMap()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FirestoreErrorHandler.logFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    companion object {
+        fun deterministicPostDocId(
+            authorName: String,
+            content: String,
+            linkedRoomCode: String?
+        ): String {
+            val raw = "${authorName.trim()}|${content.trim()}|${linkedRoomCode.orEmpty().trim()}"
+            val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+            val hex = digest.joinToString("") { "%02x".format(it) }
+            return "post_${hex.take(24)}"
         }
     }
 }
