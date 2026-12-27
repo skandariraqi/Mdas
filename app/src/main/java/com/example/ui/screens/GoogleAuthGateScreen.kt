@@ -34,10 +34,12 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MeetingRoom
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
@@ -74,9 +76,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -127,10 +131,12 @@ fun GoogleAuthGateScreen(
     ) -> Unit = { _, _, _, _ -> }
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
     var isGoogleLoading by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var statusSha1 by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
 
     // 0 = الدخول بالبريد/اسم المستخدم, 1 = إنشاء حساب جديد
@@ -234,6 +240,7 @@ fun GoogleAuthGateScreen(
                         if (isGoogleLoading) return@Button
                         isGoogleLoading = true
                         statusMessage = null
+                        statusSha1 = null
                         isError = false
                         scope.launch {
                             when (val result = GoogleAuthManager.signInWithGoogle(context)) {
@@ -244,17 +251,18 @@ fun GoogleAuthGateScreen(
                                 GoogleAuthResult.Cancelled -> {
                                     isGoogleLoading = false
                                     isError = false
-                                    statusMessage = "تم إلغاء الدخول بحساب Google. يمكنك استخدام البريد الإلكتروني أو إنشاء حساب أدناه."
+                                    statusMessage = "تم إلغاء الدخول بحساب Google. يمكنك المحاولة عبر المتصفح الآمن أدناه أو استخدام البريد الإلكتروني."
                                 }
                                 GoogleAuthResult.NoSavedAccount -> {
                                     isGoogleLoading = false
                                     isError = false
-                                    statusMessage = "اختر حساب Google أو سجّل الدخول بالبريد الإلكتروني وكلمة المرور أدناه."
+                                    statusMessage = "اختر حساب Google عبر المتصفح الآمن أدناه أو سجّل الدخول بالبريد الإلكتروني."
                                 }
                                 is GoogleAuthResult.Error -> {
                                     isGoogleLoading = false
                                     isError = true
                                     statusMessage = result.message
+                                    statusSha1 = result.sha1Fingerprint
                                 }
                             }
                         }
@@ -289,6 +297,55 @@ fun GoogleAuthGateScreen(
                     }
                 }
 
+                // Direct Browser Google OAuth button (works across all APKs, Release builds, and OEM devices)
+                TextButton(
+                    onClick = {
+                        if (isGoogleLoading) return@TextButton
+                        isGoogleLoading = true
+                        statusMessage = null
+                        statusSha1 = null
+                        isError = false
+                        scope.launch {
+                            when (val result = GoogleAuthManager.signInWithGoogleBrowser(context)) {
+                                is GoogleAuthResult.Success -> {
+                                    isGoogleLoading = false
+                                    onSignedInWithGoogle(result.user)
+                                }
+                                GoogleAuthResult.Cancelled -> {
+                                    isGoogleLoading = false
+                                    isError = false
+                                    statusMessage = "تم إلغاء نافذة المتصفح. يمكنك إعادة المحاولة في أي وقت."
+                                }
+                                GoogleAuthResult.NoSavedAccount -> {
+                                    isGoogleLoading = false
+                                    isError = false
+                                    statusMessage = "يرجى اختيار حساب Google داخل المتصفح لإتمام المزامنة."
+                                }
+                                is GoogleAuthResult.Error -> {
+                                    isGoogleLoading = false
+                                    isError = true
+                                    statusMessage = result.message
+                                    statusSha1 = result.sha1Fingerprint
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isGoogleLoading,
+                    modifier = Modifier.testTag("google_browser_sign_in_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.OpenInBrowser,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "الدخول بحساب Google عبر المتصفح الآمن (بديل المزامنة)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
                 // Status Banner if needed
                 AnimatedVisibility(visible = statusMessage != null) {
                     Surface(
@@ -300,30 +357,65 @@ fun GoogleAuthGateScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Security,
-                                contentDescription = null,
-                                tint = if (isError) {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                },
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = statusMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isError) {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Security,
+                                    contentDescription = null,
+                                    tint = if (isError) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = statusMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isError) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    }
+                                )
+                            }
+                            if (!statusSha1.isNullOrBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "بصمة SHA-1: ${statusSha1.orEmpty()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            clipboardManager.setText(AnnotatedString(statusSha1.orEmpty()))
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("تم نسخ بصمة SHA-1 بنجاح")
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("copy_sha1_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.ContentCopy,
+                                            contentDescription = "نسخ بصمة SHA-1",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("نسخ")
+                                    }
                                 }
-                            )
+                            }
                         }
                     }
                 }
