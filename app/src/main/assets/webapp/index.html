@@ -15,7 +15,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://meet.jit.si/external_api.js" async></script>
   <style>
     :root {
       --bg: #f3f6f5;
@@ -1899,18 +1898,68 @@
         </div>
       `);
     }
+    const STORAGE_MEETING_SERVER = 'mada_sadaf_meeting_server_v1';
+    const OPEN_MEETING_SERVERS = [
+      { domain: 'meet.ffmuc.net', label: 'خادم FFMUC المفتوح (موصى به — بدون تسجيل)' },
+      { domain: 'jitsi.riot.im', label: 'خادم Element الاحتياطي (مفتوح ومستقر)' },
+      { domain: 'meet.guifi.net', label: 'خادم Guifi المجتمعي (بديل مفتوح)' },
+      { domain: 'meet.jit.si', label: 'خادم Jitsi العام (قد يطلب تسجيل مشرف)' }
+    ];
+    let loadedMeetingApiDomain = '';
+    function normalizeWebMeetingServer(raw) {
+      const cleaned = String(raw || '').trim().toLowerCase()
+        .replace(/^https?:\/\//, '').split('/')[0].split('?')[0].split('#')[0].split(':')[0];
+      return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(cleaned) ? cleaned : 'meet.ffmuc.net';
+    }
+    function getWebMeetingServer() {
+      return normalizeWebMeetingServer(localStorage.getItem(STORAGE_MEETING_SERVER) || 'meet.ffmuc.net');
+    }
+    function setWebMeetingServer(domain) {
+      const safe = normalizeWebMeetingServer(domain);
+      localStorage.setItem(STORAGE_MEETING_SERVER, safe);
+      return safe;
+    }
+    function loadMeetingApiScript(domain) {
+      return new Promise((resolve) => {
+        if (typeof JitsiMeetExternalAPI !== 'undefined' && loadedMeetingApiDomain === domain) {
+          resolve(true);
+          return;
+        }
+        const existing = document.getElementById('dynamic-meeting-api-script');
+        if (existing) existing.remove();
+        const s = document.createElement('script');
+        s.id = 'dynamic-meeting-api-script';
+        s.src = 'https://' + domain + '/external_api.js';
+        s.async = true;
+        s.onload = () => { loadedMeetingApiDomain = domain; resolve(typeof JitsiMeetExternalAPI !== 'undefined'); };
+        s.onerror = () => resolve(false);
+        document.head.appendChild(s);
+      });
+    }
     function confirmJoinMeeting() {
       const raw = document.getElementById('joinCodeInput').value.trim();
       if (!raw) { showToast('يرجى إدخال رمز الغرفة'); return; }
-      const code = raw.includes('meet.jit.si/') ? raw.split('meet.jit.si/')[1].split(/[?#]/)[0] : raw.toUpperCase();
+      let code = raw.toUpperCase();
+      if (/^https?:\/\//i.test(raw)) {
+        try {
+          const parsed = new URL(raw);
+          const seg = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+          if (seg) code = seg;
+        } catch {}
+      }
       openPreJoinModal(code, 'غرفة اجتماع (' + code + ')');
     }
     function openPreJoinModal(roomCode, title) {
       const u = getActiveUser();
+      const activeServer = getWebMeetingServer();
+      const serverOptions = OPEN_MEETING_SERVERS.map(s =>
+        `<option value="${s.domain}" ${s.domain === activeServer ? 'selected' : ''}>${s.label} — ${s.domain}</option>`
+      ).join('');
       openModal(`
         <h3>غرفة الاستعداد قبل الدخول</h3>
         <p style="font-size:13px;color:var(--muted);">الغرفة: ${roomCode}</p>
         <div class="form-group"><label>الاسم الظاهر</label><input id="pjName" value="${u.name}" /></div>
+        <div class="form-group"><label>خادم البث والاجتماع</label><select id="pjServer">${serverOptions}</select></div>
         <div class="form-group"><label>جودة البث</label><select id="pjQuality"><option value="720">جودة فائقة HD</option><option value="360">توفير البيانات</option><option value="audio">صوت فقط</option></select></div>
         <label style="display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="pjMuteAudio" style="width:auto;" /> الدخول مع كتم الميكروفون</label>
         <label style="display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="pjMuteVideo" style="width:auto;" /> الدخول مع إيقاف الكاميرا</label>
@@ -1922,11 +1971,13 @@
     }
     function launchMeetingFromPreJoin(roomCode, title) {
       const name = document.getElementById('pjName').value.trim() || getActiveUser().name;
+      const serverEl = document.getElementById('pjServer');
+      const server = setWebMeetingServer(serverEl ? serverEl.value : getWebMeetingServer());
       const quality = document.getElementById('pjQuality').value;
       const muteA = document.getElementById('pjMuteAudio').checked;
       const muteV = document.getElementById('pjMuteVideo').checked || quality === 'audio';
       closeModal();
-      joinRoomByCode(roomCode, title, { name, muteA, muteV, quality });
+      joinRoomByCode(roomCode, title, { name, muteA, muteV, quality, server });
     }
     function openScheduleModal() {
       const now = new Date(Date.now() + 3600000).toISOString().slice(0, 16);
@@ -1980,29 +2031,37 @@
     function joinRoomByCode(roomCode, title, opts = {}) {
       const u = getActiveUser();
       const displayName = opts.name || u.name;
+      const serverDomain = normalizeWebMeetingServer(opts.server || getWebMeetingServer());
       const jitsiRoom = 'LiqaaMeeting_' + roomCode.replace(/[^A-Za-z0-9]/g, '');
-      currentMeeting = { roomCode, jitsiRoom, title, url: 'https://meet.jit.si/' + jitsiRoom, displayName };
+      currentMeeting = { roomCode, jitsiRoom, title, serverDomain, url: 'https://' + serverDomain + '/' + jitsiRoom, displayName };
       document.getElementById('dashboardView').classList.add('hidden');
       document.getElementById('meetingView').classList.remove('hidden');
       document.getElementById('roomTitleLabel').textContent = title;
-      document.getElementById('roomCodeBadge').textContent = roomCode;
+      document.getElementById('roomCodeBadge').textContent = roomCode + ' • ' + serverDomain;
       attendees = [{ id: 'local', name: displayName, role: u.role + ' (أنت)' }];
-      chatMessages = [{ sender: 'النظام', text: 'مرحباً بك في الغرفة ' + roomCode + '. التفاعلات والاستطلاعات والمحضر جاهزة.', me: false }];
+      chatMessages = [{ sender: 'النظام', text: 'مرحباً بك في الغرفة ' + roomCode + ' عبر الخادم المفتوح ' + serverDomain + '.', me: false }];
       polls = []; notes = [];
       renderAttendees(); renderChat(); renderPolls(); renderNotes();
-      mountJitsiRoom(jitsiRoom, displayName, opts);
+      mountJitsiRoom(jitsiRoom, displayName, { ...opts, server: serverDomain });
     }
 
-    function mountJitsiRoom(roomName, displayName, opts = {}) {
+    async function mountJitsiRoom(roomName, displayName, opts = {}) {
       if (jitsiApi) { try { jitsiApi.dispose(); } catch {} jitsiApi = null; }
+      const serverDomain = normalizeWebMeetingServer(opts.server || (currentMeeting && currentMeeting.serverDomain) || getWebMeetingServer());
       const container = document.getElementById('jitsiContainer');
+      container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#d2f3ea;font-size:14px;">جارٍ الاتصال بخادم البث المفتوح (' + serverDomain + ')...</div>';
+      const apiReady = await loadMeetingApiScript(serverDomain);
       container.innerHTML = '';
-      if (typeof JitsiMeetExternalAPI !== 'undefined') {
-        jitsiApi = new JitsiMeetExternalAPI('meet.jit.si', {
+      if (apiReady && typeof JitsiMeetExternalAPI !== 'undefined') {
+        jitsiApi = new JitsiMeetExternalAPI(serverDomain, {
           roomName, parentNode: container, width: '100%', height: '100%', lang: 'ar',
           userInfo: { displayName },
           configOverwrite: {
             prejoinPageEnabled: false,
+            prejoinConfig: { enabled: false },
+            disableDeepLinking: true,
+            disableAP: false,
+            channelLastN: 8,
             startWithAudioMuted: Boolean(opts.muteA),
             startWithVideoMuted: Boolean(opts.muteV),
             startAudioOnly: opts.quality === 'audio',
@@ -2019,7 +2078,7 @@
         jitsiApi.addListener('readyToClose', () => leaveMeeting());
       } else {
         const iframe = document.createElement('iframe');
-        iframe.src = 'https://meet.jit.si/' + roomName;
+        iframe.src = 'https://' + serverDomain + '/' + roomName + '#config.prejoinPageEnabled=false&config.disableDeepLinking=true';
         iframe.allow = 'camera; microphone; fullscreen; display-capture; autoplay';
         iframe.style.width = '100%'; iframe.style.height = '100%'; iframe.style.border = '0';
         container.appendChild(iframe);

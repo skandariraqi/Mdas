@@ -45,11 +45,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.FolderShared
@@ -60,6 +62,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Poll
 import androidx.compose.material.icons.filled.PresentToAll
 import androidx.compose.material.icons.filled.ScreenShare
@@ -70,10 +73,12 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -100,6 +105,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,6 +120,7 @@ import com.example.data.local.MeetingQuestionEntity
 import com.example.data.local.PollEntity
 import com.example.data.local.UserEntity
 import com.example.media.LocalLibraryFileHelper
+import com.example.media.MeetingAudioSessionController
 import com.example.meeting.JitsiHtmlBuilder
 import com.example.meeting.PreJoinConfig
 import com.example.ui.components.FloatingReactionsOverlay
@@ -158,6 +165,8 @@ fun MeetingRoomScreen(
     isHandRaised: Boolean,
     isDarkMode: Boolean,
     officialWebAppUrl: String,
+    meetingServerDomain: String = JitsiHtmlBuilder.DEFAULT_MEETING_SERVER_DOMAIN,
+    onChangeMeetingServer: (String) -> Unit = {},
     onParticipantJoined: (String, String) -> Unit,
     onParticipantLeft: (String) -> Unit,
     onIncomingMessage: (String, String) -> Unit,
@@ -194,32 +203,66 @@ fun MeetingRoomScreen(
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
     var isSidebarOpen by remember { mutableStateOf(false) }
     var selectedSidebarTab by remember { mutableIntStateOf(0) } // 0=Chat, 1=Attendees, 2=Polls/QA, 3=Notes, 4=Files/Slides
     var showReactionsPicker by remember { mutableStateOf(false) }
     var showProToolsSheet by remember { mutableStateOf(false) }
+    var showScreenShareDialog by remember { mutableStateOf(false) }
+    var showServerSwitcherDialog by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+    val isAudioOnlyCall = preJoinConfig.qualityPreset.audioOnly ||
+        (preJoinConfig.startVideoMuted && meeting.category == "اتصال صوتي")
+    val activeServerDomain = remember(meetingServerDomain) {
+        JitsiHtmlBuilder.normalizeMeetingDomain(meetingServerDomain)
+    }
     val effectiveJitsiRoomName = activeBreakoutRoom?.jitsiSubRoomName ?: meeting.jitsiRoomName
+    val activeRoomShareUrl = remember(activeServerDomain, effectiveJitsiRoomName) {
+        "https://$activeServerDomain/$effectiveJitsiRoomName"
+    }
 
-    var hasMediaPermissions by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        )
+    // Keep screen awake during active calls & meetings
+    DisposableEffect(hostView) {
+        hostView.keepScreenOn = true
+        onDispose {
+            hostView.keepScreenOn = false
+        }
+    }
+
+    // Communication audio routing (echo cancellation + speakerphone/earpiece toggle)
+    val audioSession = remember(context) { MeetingAudioSessionController(context) }
+    var isSpeakerOn by remember(isAudioOnlyCall) { mutableStateOf(!isAudioOnlyCall) }
+    DisposableEffect(meeting.roomCode) {
+        audioSession.acquire(defaultSpeakerOn = !isAudioOnlyCall)
+        isSpeakerOn = audioSession.isSpeakerphoneEnabled()
+        onDispose {
+            audioSession.release()
+        }
+    }
+
+    var hasMediaPermissions by remember(isAudioOnlyCall) {
+        val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val camGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        mutableStateOf(if (isAudioOnlyCall) micGranted else (camGranted && micGranted))
     }
     var proceedWithoutPermissions by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val cam = grants[Manifest.permission.CAMERA] == true
-        val mic = grants[Manifest.permission.RECORD_AUDIO] == true
-        hasMediaPermissions = cam && mic
+        val mic = grants[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val cam = grants[Manifest.permission.CAMERA] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        hasMediaPermissions = if (isAudioOnlyCall) mic else (cam && mic)
         if (!hasMediaPermissions) {
             proceedWithoutPermissions = true
-            onMessage("تم الدخول للغرفة بدون كامل أذونات الكاميرا أو الميكروفون")
+            onMessage(
+                if (isAudioOnlyCall) "تم الدخول للغرفة بدون إذن الميكروفون (وضع الاستماع)"
+                else "تم الدخول للغرفة بدون كامل أذونات الكاميرا أو الميكروفون"
+            )
         }
     }
 
@@ -256,7 +299,7 @@ fun MeetingRoomScreen(
         }
     }
 
-    DisposableEffect(effectiveJitsiRoomName) {
+    DisposableEffect(effectiveJitsiRoomName, activeServerDomain) {
         onDispose {
             webViewRef?.apply {
                 loadUrl("about:blank")
@@ -431,6 +474,31 @@ fun MeetingRoomScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = {
+                                val nextSpeaker = !isSpeakerOn
+                                audioSession.setSpeakerphone(nextSpeaker)
+                                isSpeakerOn = nextSpeaker
+                                onMessage(if (nextSpeaker) "تم تحويل الصوت إلى مكبر الصوت الخارجي" else "تم تحويل الصوت إلى سماعة الأذن")
+                            },
+                            modifier = Modifier.testTag("toggle_speakerphone_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isSpeakerOn) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.PhoneInTalk,
+                                contentDescription = if (isSpeakerOn) "التبديل إلى سماعة الأذن" else "التبديل إلى مكبر الصوت",
+                                tint = if (isSpeakerOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        IconButton(
+                            onClick = { showServerSwitcherDialog = true },
+                            modifier = Modifier.testTag("switch_meeting_server_button")
+                        ) {
+                            Icon(
+                                Icons.Default.Dns,
+                                contentDescription = "تبديل خادم البث والاجتماع",
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                        IconButton(
+                            onClick = {
                                 selectedSidebarTab = 4
                                 isSidebarOpen = true
                             },
@@ -446,7 +514,7 @@ fun MeetingRoomScreen(
                             onClick = {
                                 shareMeetingInvite(
                                     context,
-                                    meeting,
+                                    meeting.copy(meetingUrl = activeRoomShareUrl),
                                     officialWebAppUrl
                                 )
                             }
@@ -537,20 +605,26 @@ fun MeetingRoomScreen(
                             if (!hasMediaPermissions && !proceedWithoutPermissions) {
                                 MediaPermissionPrompt(
                                     roomCode = meeting.roomCode,
+                                    audioOnly = isAudioOnlyCall,
                                     onRequestPermissions = {
                                         permissionLauncher.launch(
-                                            arrayOf(
-                                                Manifest.permission.CAMERA,
-                                                Manifest.permission.RECORD_AUDIO
-                                            )
+                                            if (isAudioOnlyCall) {
+                                                arrayOf(Manifest.permission.RECORD_AUDIO)
+                                            } else {
+                                                arrayOf(
+                                                    Manifest.permission.CAMERA,
+                                                    Manifest.permission.RECORD_AUDIO
+                                                )
+                                            }
                                         )
                                     },
                                     onContinueAnyway = { proceedWithoutPermissions = true }
                                 )
                             } else {
-                                key(effectiveJitsiRoomName) {
+                                key(effectiveJitsiRoomName, activeServerDomain) {
                                     JitsiWebViewContainer(
                                         jitsiRoomName = effectiveJitsiRoomName,
+                                        serverDomain = activeServerDomain,
                                         displayName = preJoinConfig.displayName.ifBlank { currentUser?.fullName ?: "مستخدم مَدَى سَدْف" },
                                         email = currentUser?.email ?: "",
                                         isDarkMode = isDarkMode,
@@ -564,6 +638,11 @@ fun MeetingRoomScreen(
                                         onVideoMuteChanged = onVideoMuteChanged,
                                         onScreenShareChanged = onScreenShareChanged,
                                         onTileViewChanged = onTileViewChanged,
+                                        onSwitchServerRequested = {
+                                            val next = JitsiHtmlBuilder.nextFallbackDomain(activeServerDomain)
+                                            onChangeMeetingServer(next)
+                                            onMessage("جاري التبديل إلى الخادم البديل: $next")
+                                        },
                                         onReadyToClose = onLeaveMeeting
                                     )
                                 }
@@ -731,11 +810,14 @@ fun MeetingRoomScreen(
                             tint = if (isRecording) LiveRed else MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = { sendJitsiCommand("toggleShareScreen") }) {
+                    IconButton(
+                        onClick = { showScreenShareDialog = true },
+                        modifier = Modifier.testTag("meeting_screen_share_button")
+                    ) {
                         Icon(
-                            imageVector = if (isScreenSharing) Icons.Default.StopScreenShare else Icons.Default.ScreenShare,
-                            contentDescription = "مشاركة الشاشة",
-                            tint = if (isScreenSharing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            imageVector = if (isScreenSharing || presentingFile != null) Icons.Default.StopScreenShare else Icons.Default.ScreenShare,
+                            contentDescription = "مشاركة الشاشة أو عرض الشرائح",
+                            tint = if (isScreenSharing || presentingFile != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
                     IconButton(
@@ -804,11 +886,108 @@ fun MeetingRoomScreen(
             onStopTimer = onStopTimer
         )
     }
+
+    if (showScreenShareDialog) {
+        AlertDialog(
+            onDismissRequest = { showScreenShareDialog = false },
+            title = { Text("مشاركة الشاشة والعرض المباشر", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "اختر طريقة العرض المناسبة داخل غرفة الاجتماع:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            showScreenShareDialog = false
+                            openSlideFileLauncher.launch(arrayOf("application/pdf", "image/*", "*/*"))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("عرض شرائح PDF أو صور داخل الغرفة")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showScreenShareDialog = false
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(activeRoomShareUrl)))
+                            }.onFailure {
+                                onMessage("تعذر فتح المتصفح الخارجي")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("فتح الغرفة في المتصفح لمشاركة الشاشة")
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showScreenShareDialog = false }) { Text("إغلاق") }
+            }
+        )
+    }
+
+    if (showServerSwitcherDialog) {
+        AlertDialog(
+            onDismissRequest = { showServerSwitcherDialog = false },
+            title = { Text("خادم البث والاجتماع", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "الخادم النشط حالياً: $activeServerDomain\nاختر خادماً مفتوحاً آخر فوراً إذا واجهت بطئاً أو ازدحاماً:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    JitsiHtmlBuilder.OPEN_SERVER_PRESETS.forEach { preset ->
+                        val selected = preset.domain.equals(activeServerDomain, ignoreCase = true)
+                        Surface(
+                            onClick = {
+                                showServerSwitcherDialog = false
+                                onChangeMeetingServer(preset.domain)
+                                onMessage("تم التبديل إلى خادم البث: ${preset.domain}")
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Text(
+                                    text = "${preset.labelAr} (${preset.domain})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = preset.descriptionAr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showServerSwitcherDialog = false }) { Text("إغلاق") }
+            }
+        )
+    }
 }
 
 @Composable
 private fun MediaPermissionPrompt(
     roomCode: String,
+    audioOnly: Boolean = false,
     onRequestPermissions: () -> Unit,
     onContinueAnyway: () -> Unit
 ) {
@@ -820,21 +999,25 @@ private fun MediaPermissionPrompt(
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
-            imageVector = Icons.Default.Videocam,
+            imageVector = if (audioOnly) Icons.Default.Mic else Icons.Default.Videocam,
             contentDescription = null,
             tint = Color(0xFF56DFC4),
             modifier = Modifier.size(56.dp)
         )
         Spacer(modifier = Modifier.height(14.dp))
         Text(
-            text = "تجهيز الكاميرا والميكروفون للغرفة $roomCode",
+            text = if (audioOnly) "تجهيز الميكروفون للمكالمة الصوتية ($roomCode)" else "تجهيز الكاميرا والميكروفون للغرفة $roomCode",
             style = MaterialTheme.typography.titleLarge,
             color = Color.White,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "اسمح للتطبيق باستخدام الكاميرا والميكروفون لتشغيل البث المرئي والصوتي والتسجيل داخل غرفة الاجتماع.",
+            text = if (audioOnly) {
+                "اسمح للتطبيق باستخدام الميكروفون لإجراء المكالمة الصوتية المباشرة بنقاء عالٍ."
+            } else {
+                "اسمح للتطبيق باستخدام الكاميرا والميكروفون لتشغيل البث المرئي والصوتي والتسجيل داخل غرفة الاجتماع."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = Color(0xFFCDE2DC)
         )
@@ -843,7 +1026,7 @@ private fun MediaPermissionPrompt(
             onClick = onRequestPermissions,
             modifier = Modifier.testTag("grant_camera_mic_button")
         ) {
-            Text("السماح بالكاميرا والميكروفون")
+            Text(if (audioOnly) "السماح بالميكروفون" else "السماح بالكاميرا والميكروفون")
         }
         Spacer(modifier = Modifier.height(8.dp))
         OutlinedButton(onClick = onContinueAnyway) {
@@ -856,6 +1039,7 @@ private fun MediaPermissionPrompt(
 @Composable
 private fun JitsiWebViewContainer(
     jitsiRoomName: String,
+    serverDomain: String,
     displayName: String,
     email: String,
     isDarkMode: Boolean,
@@ -869,10 +1053,12 @@ private fun JitsiWebViewContainer(
     onVideoMuteChanged: (Boolean) -> Unit,
     onScreenShareChanged: (Boolean) -> Unit,
     onTileViewChanged: (Boolean) -> Unit,
+    onSwitchServerRequested: () -> Unit,
     onReadyToClose: () -> Unit
 ) {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    val htmlContent = remember(jitsiRoomName, displayName, email, isDarkMode, preJoinConfig, roomPasscode) {
+    val normalizedDomain = remember(serverDomain) { JitsiHtmlBuilder.normalizeMeetingDomain(serverDomain) }
+    val htmlContent = remember(jitsiRoomName, normalizedDomain, displayName, email, isDarkMode, preJoinConfig, roomPasscode) {
         JitsiHtmlBuilder.buildJitsiEmbedHtml(
             jitsiRoomName = jitsiRoomName,
             displayName = displayName,
@@ -881,7 +1067,8 @@ private fun JitsiWebViewContainer(
             startAudioMuted = preJoinConfig.startAudioMuted,
             startVideoMuted = preJoinConfig.startVideoMuted,
             qualityPreset = preJoinConfig.qualityPreset,
-            roomPasscode = roomPasscode
+            roomPasscode = roomPasscode,
+            serverDomain = normalizedDomain
         )
     }
 
@@ -889,20 +1076,31 @@ private fun JitsiWebViewContainer(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
             WebView(ctx).apply {
+                keepScreenOn = true
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.cacheMode = WebSettings.LOAD_DEFAULT
                 settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 settings.allowFileAccess = false
 
                 webViewClient = WebViewClient()
                 webChromeClient = object : WebChromeClient() {
                     override fun onPermissionRequest(request: PermissionRequest?) {
-                        request?.let { req ->
+                        val req = request ?: return
+                        mainHandler.post {
+                            val originScheme = req.origin?.scheme
+                            val isTrustedHttps = originScheme.isNullOrBlank() || originScheme.equals("https", ignoreCase = true)
+                            if (!isTrustedHttps) {
+                                req.deny()
+                                return@post
+                            }
+                            val hasMic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                            val hasCam = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                             val allowed = req.resources.filter { res ->
-                                res == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
-                                    res == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                                (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && hasMic) ||
+                                    (res == PermissionRequest.RESOURCE_VIDEO_CAPTURE && hasCam)
                             }.toTypedArray()
                             if (allowed.isNotEmpty()) req.grant(allowed) else req.deny()
                         }
@@ -919,12 +1117,13 @@ private fun JitsiWebViewContainer(
                         @JavascriptInterface fun onVideoMuteChanged(muted: Boolean) { mainHandler.post { onVideoMuteChanged(muted) } }
                         @JavascriptInterface fun onScreenShareChanged(sharing: Boolean) { mainHandler.post { onScreenShareChanged(sharing) } }
                         @JavascriptInterface fun onTileViewChanged(enabled: Boolean) { mainHandler.post { onTileViewChanged(enabled) } }
+                        @JavascriptInterface fun onSwitchServerRequested() { mainHandler.post { onSwitchServerRequested() } }
                         @JavascriptInterface fun onReadyToClose() { mainHandler.post { onReadyToClose() } }
                     },
                     "LiqaaBridge"
                 )
 
-                loadDataWithBaseURL("https://meet.jit.si/", htmlContent, "text/html", "UTF-8", null)
+                loadDataWithBaseURL("https://$normalizedDomain/", htmlContent, "text/html", "UTF-8", null)
                 onWebViewReady(this)
             }
         }

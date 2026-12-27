@@ -6,6 +6,12 @@ enum class VideoQualityPreset(val labelAr: String, val maxResolution: Int, val a
     AUDIO_ONLY("صوت فقط", 180, true)
 }
 
+data class MeetingServerPreset(
+    val domain: String,
+    val labelAr: String,
+    val descriptionAr: String
+)
+
 data class PreJoinConfig(
     val displayName: String,
     val startAudioMuted: Boolean = false,
@@ -17,6 +23,54 @@ data class PreJoinConfig(
 
 object JitsiHtmlBuilder {
 
+    const val DEFAULT_MEETING_SERVER_DOMAIN = "meet.ffmuc.net"
+
+    val OPEN_SERVER_PRESETS: List<MeetingServerPreset> = listOf(
+        MeetingServerPreset(
+            domain = "meet.ffmuc.net",
+            labelAr = "الخادم المفتوح الرئيسي (موصى به)",
+            descriptionAr = "مجاني بدون تسجيل مشرف أو حد زمني (أوروبا)"
+        ),
+        MeetingServerPreset(
+            domain = "jitsi.riot.im",
+            labelAr = "خادم مجتمعي احتياطي 1",
+            descriptionAr = "خادم مفتوح وسريع بدون قيود تسجيل"
+        ),
+        MeetingServerPreset(
+            domain = "meet.guifi.net",
+            labelAr = "خادم مجتمعي احتياطي 2",
+            descriptionAr = "خادم بديل مفتوح للغرف والاجتماعات"
+        ),
+        MeetingServerPreset(
+            domain = "meet.jit.si",
+            labelAr = "خادم Jitsi العام",
+            descriptionAr = "قد يتطلب تسجيل مشرف بعد 5 دقائق"
+        )
+    )
+
+    fun normalizeMeetingDomain(raw: String): String {
+        val cleaned = raw.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore("/")
+            .substringBefore("?")
+            .substringBefore("#")
+            .lowercase()
+            .replace(Regex("[^a-z0-9.-]"), "")
+        return if (cleaned.contains(".") && cleaned.length in 4..120 && !cleaned.startsWith(".") && !cleaned.endsWith(".")) {
+            cleaned
+        } else {
+            DEFAULT_MEETING_SERVER_DOMAIN
+        }
+    }
+
+    fun nextFallbackDomain(currentDomain: String): String {
+        val normalized = normalizeMeetingDomain(currentDomain)
+        val domains = OPEN_SERVER_PRESETS.map { it.domain }
+        val idx = domains.indexOf(normalized)
+        return if (idx >= 0) domains[(idx + 1) % domains.size] else DEFAULT_MEETING_SERVER_DOMAIN
+    }
+
     fun buildJitsiEmbedHtml(
         jitsiRoomName: String,
         displayName: String,
@@ -25,8 +79,10 @@ object JitsiHtmlBuilder {
         startAudioMuted: Boolean = false,
         startVideoMuted: Boolean = false,
         qualityPreset: VideoQualityPreset = VideoQualityPreset.HD,
-        roomPasscode: String = ""
+        roomPasscode: String = "",
+        serverDomain: String = DEFAULT_MEETING_SERVER_DOMAIN
     ): String {
+        val safeDomain = escapeJs(normalizeMeetingDomain(serverDomain))
         val safeRoom = escapeJs(jitsiRoomName)
         val safeName = escapeJs(displayName)
         val safeEmail = escapeJs(email)
@@ -73,48 +129,86 @@ object JitsiHtmlBuilder {
                   animation: spin 0.9s linear infinite;
                 }
                 @keyframes spin { to { transform: rotate(360deg); } }
+                .btn-row {
+                  display: flex;
+                  gap: 10px;
+                  flex-wrap: wrap;
+                  justify-content: center;
+                }
                 .retry-btn {
                   background: #0B6E5C;
                   color: #fff;
                   border: none;
-                  padding: 12px 22px;
+                  padding: 12px 20px;
                   border-radius: 12px;
-                  font-size: 15px;
+                  font-size: 14px;
                   font-weight: bold;
                 }
+                .alt-btn {
+                  background: #C99B3B;
+                  color: #082E27;
+                  border: none;
+                  padding: 12px 20px;
+                  border-radius: 12px;
+                  font-size: 14px;
+                  font-weight: bold;
+                }
+                .server-pill {
+                  font-size: 12px;
+                  color: #A7D3C9;
+                  background: rgba(255,255,255,0.08);
+                  padding: 6px 12px;
+                  border-radius: 999px;
+                }
               </style>
-              <script src="https://meet.jit.si/external_api.js"></script>
+              <script src="https://$safeDomain/external_api.js" onerror="window.__jitsiApiLoadError=true;"></script>
             </head>
             <body>
               <div id="status-overlay">
                 <div class="spinner"></div>
-                <div id="status-text">جاري الاتصال بغرفة الاجتماع وتطبيق إعدادات الجودة والخصوصية...</div>
+                <div id="status-text">جاري الاتصال بغرفة الاجتماع وتهيئة الصوت والبث...</div>
+                <div class="server-pill">الخادم: $safeDomain</div>
               </div>
               <div id="jitsi-root"></div>
               <script>
                 let api = null;
+                let joinedOnce = false;
                 function hideOverlay() {
                   const ov = document.getElementById('status-overlay');
                   if (ov) ov.style.display = 'none';
+                }
+                function requestFallbackServer() {
+                  if (window.LiqaaBridge && window.LiqaaBridge.onSwitchServerRequested) {
+                    window.LiqaaBridge.onSwitchServerRequested();
+                  } else {
+                    location.reload();
+                  }
                 }
                 function showError(msg) {
                   const ov = document.getElementById('status-overlay');
                   if (!ov) return;
                   ov.style.display = 'flex';
-                  ov.innerHTML = '<div style="font-size:16px;margin-bottom:8px;">' + msg + '</div>' +
-                    '<button class="retry-btn" onclick="location.reload()">إعادة المحاولة</button>';
+                  ov.innerHTML = '<div style="font-size:16px;margin-bottom:6px;line-height:1.6;">' + msg + '</div>' +
+                    '<div class="server-pill">الخادم الحالي: $safeDomain</div>' +
+                    '<div class="btn-row">' +
+                    '<button class="retry-btn" onclick="location.reload()">إعادة المحاولة</button>' +
+                    '<button class="alt-btn" onclick="requestFallbackServer()">التبديل لخادم بديل</button>' +
+                    '</div>';
                 }
                 function startJitsi() {
                   try {
-                    if (typeof JitsiMeetExternalAPI === 'undefined') {
+                    if (window.__jitsiApiLoadError || typeof JitsiMeetExternalAPI === 'undefined') {
                       hideOverlay();
                       const root = document.getElementById('jitsi-root');
                       const iframe = document.createElement('iframe');
-                      iframe.src = 'https://meet.jit.si/$safeRoom#config.prejoinPageEnabled=false&config.startWithAudioMuted=$startAudioMuted&config.startWithVideoMuted=$effectiveVideoMuted&userInfo.displayName=' + encodeURIComponent('$safeName');
+                      iframe.src = 'https://$safeDomain/$safeRoom#config.prejoinPageEnabled=false&config.prejoinConfig.enabled=false&config.disableDeepLinking=true&config.startWithAudioMuted=$startAudioMuted&config.startWithVideoMuted=$effectiveVideoMuted&config.startAudioOnly=${qualityPreset.audioOnly}&userInfo.displayName=' + encodeURIComponent('$safeName');
                       iframe.allow = 'camera; microphone; fullscreen; display-capture; autoplay; clipboard-write';
                       iframe.style.width = '100%';
                       iframe.style.height = '100%';
                       iframe.style.border = '0';
+                      iframe.onerror = function() {
+                        showError('تعذر الاتصال بخادم البث الحالي. يمكنك التبديل لخادم بديل فوراً.');
+                      };
                       root.appendChild(iframe);
                       if (window.LiqaaBridge) window.LiqaaBridge.onConferenceJoined('$safeName');
                       return;
@@ -131,29 +225,35 @@ object JitsiHtmlBuilder {
                       },
                       configOverwrite: {
                         prejoinPageEnabled: false,
+                        prejoinConfig: { enabled: false },
+                        enableWelcomePage: false,
                         startWithAudioMuted: $startAudioMuted,
                         startWithVideoMuted: $effectiveVideoMuted,
                         startAudioOnly: ${qualityPreset.audioOnly},
                         resolution: ${qualityPreset.maxResolution},
+                        channelLastN: 8,
                         disableDeepLinking: true,
                         enableNoAudioDetection: true,
-                        enableNoisyMicDetection: true
+                        enableNoisyMicDetection: true,
+                        disableAP: false
                       },
                       interfaceConfigOverwrite: {
                         SHOW_JITSI_WATERMARK: false,
                         SHOW_WATERMARK_FOR_GUESTS: false,
                         MOBILE_APP_PROMO: false,
+                        DISABLE_JOIN_LEAVE_NOTIFICATIONS: false,
                         TOOLBAR_BUTTONS: [
-                          'microphone', 'camera', 'desktop', 'chat',
+                          'microphone', 'camera', 'chat',
                           'raisehand', 'participants-pane', 'tileview',
                           'closedcaptions', 'security', 'fullscreen', 'hangup'
                         ]
                       }
                     };
-                    api = new JitsiMeetExternalAPI('meet.jit.si', options);
-                    setTimeout(hideOverlay, 1800);
+                    api = new JitsiMeetExternalAPI('$safeDomain', options);
+                    setTimeout(hideOverlay, 2200);
 
                     api.addListener('videoConferenceJoined', function(e) {
+                      joinedOnce = true;
                       hideOverlay();
                       if ('$safePass'.length > 0) {
                         try { api.executeCommand('password', '$safePass'); } catch (ex) {}
@@ -192,8 +292,13 @@ object JitsiHtmlBuilder {
                     api.addListener('readyToClose', function() {
                       if (window.LiqaaBridge) window.LiqaaBridge.onReadyToClose();
                     });
+                    api.addListener('errorOccurred', function(err) {
+                      if (!joinedOnce) {
+                        showError('تعذر الانضمام عبر الخادم الحالي. جرّب التبديل لخادم بديل.');
+                      }
+                    });
                   } catch (err) {
-                    showError('تعذر الاتصال بخادم الاجتماع المرئي. يرجى التحقق من اتصال الإنترنت.');
+                    showError('تعذر الاتصال بخادم الاجتماع المرئي. يرجى التحقق من اتصال الإنترنت أو التبديل لخادم بديل.');
                   }
                 }
                 window.liqaaCommand = function(cmd, arg) {

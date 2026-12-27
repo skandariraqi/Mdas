@@ -689,7 +689,9 @@ class FirestoreCloudRepository(context: Context) {
         callRoomCode: String? = null,
         videoCall: Boolean = false,
         replyToSnippet: String? = null,
-        expiresAtMillis: Long = 0L
+        expiresAtMillis: Long = 0L,
+        voiceAudioBase64: String? = null,
+        voiceDurationSec: Long = 0L
     ): Result<Unit> {
         val senderUid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
         val cleanReceiver = receiverUid.ifBlank { return Result.success(Unit) }
@@ -711,7 +713,9 @@ class FirestoreCloudRepository(context: Context) {
                 videoCall = videoCall,
                 read = false,
                 replyToSnippet = replyToSnippet,
-                expiresAtMillis = expiresAtMillis
+                expiresAtMillis = expiresAtMillis,
+                voiceAudioBase64 = voiceAudioBase64,
+                voiceDurationSec = voiceDurationSec
             )
             db.collection("direct_messages").document(docId).set(model.toCreateMap()).await()
             Result.success(Unit)

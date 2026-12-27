@@ -11,14 +11,22 @@ import com.example.data.local.PasswordHasher
 import com.example.data.local.PreferencesManager
 import com.example.data.local.UserEntity
 import com.example.data.repository.LiqaaRepository
+import com.example.media.MeetingAudioSessionController
+import com.example.media.VoiceNoteCodec
+import com.example.meeting.JitsiHtmlBuilder
+import com.example.meeting.PreJoinConfig
+import com.example.meeting.VideoQualityPreset
 import com.example.webapp.LocalWebAppServer
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -358,5 +366,75 @@ class MadaSadafCoreRobolectricTest {
 
         assertTrue("Expected non-empty Web App manifest", manifest.isNotBlank())
         assertTrue("Expected Mada Sadaf name in manifest", manifest.contains("مَدَى سَدْف"))
+        assertTrue("Expected open no-login default meeting server in Web App", html.contains("meet.ffmuc.net"))
+        assertFalse("Web App must not hardcode static meet.jit.si script tag", html.contains("<script src=\"https://meet.jit.si/external_api.js\""))
+    }
+
+    @Test
+    fun `open meeting server builder normalizes domains rotates fallbacks and builds audio-only HTML`() {
+        assertEquals("meet.ffmuc.net", JitsiHtmlBuilder.DEFAULT_MEETING_SERVER_DOMAIN)
+        assertEquals("meet.ffmuc.net", JitsiHtmlBuilder.normalizeMeetingDomain("https://MEET.FFMUC.NET/room123?x=1"))
+        assertEquals("jitsi.riot.im", JitsiHtmlBuilder.normalizeMeetingDomain("  jitsi.riot.im/abc "))
+        assertEquals(JitsiHtmlBuilder.DEFAULT_MEETING_SERVER_DOMAIN, JitsiHtmlBuilder.normalizeMeetingDomain("javascript:alert(1)"))
+        assertEquals(JitsiHtmlBuilder.DEFAULT_MEETING_SERVER_DOMAIN, JitsiHtmlBuilder.normalizeMeetingDomain(""))
+
+        val fallback1 = JitsiHtmlBuilder.nextFallbackDomain("meet.ffmuc.net")
+        assertNotEquals("meet.ffmuc.net", fallback1)
+        assertTrue(JitsiHtmlBuilder.OPEN_SERVER_PRESETS.any { it.domain == fallback1 })
+
+        val html = JitsiHtmlBuilder.buildJitsiEmbedHtml(
+            jitsiRoomName = "LiqaaMeeting_TEST123",
+            displayName = "أحمد السدفي",
+            email = "ahmed@madasadaf.com",
+            isDarkMode = true,
+            startAudioMuted = false,
+            startVideoMuted = true,
+            qualityPreset = VideoQualityPreset.AUDIO_ONLY,
+            serverDomain = "https://meet.ffmuc.net/"
+        )
+        assertTrue(html.contains("https://meet.ffmuc.net/external_api.js"))
+        assertTrue(html.contains("startAudioOnly: true"))
+        assertTrue(html.contains("disableAP: false"))
+        assertTrue(html.contains("onSwitchServerRequested"))
+    }
+
+    @Test
+    fun `voice note codec round-trips compact audio and rejects oversized payloads`() {
+        val tempDir = File(context.cacheDir, "voice_codec_test_${System.currentTimeMillis()}").apply { mkdirs() }
+        try {
+            val sampleBytes = ByteArray(2048) { idx -> (idx % 251).toByte() }
+            val sourceFile = File(tempDir, "sample.m4a").apply { writeBytes(sampleBytes) }
+
+            val encoded = VoiceNoteCodec.encodeFileToBase64(sourceFile.absolutePath)
+            assertNotNull("Expected compact voice note to encode", encoded)
+            assertTrue(encoded!!.length <= VoiceNoteCodec.MAX_BASE64_LENGTH)
+
+            val decodedPath = VoiceNoteCodec.decodeBase64ToFile(tempDir, "dm_test_1", encoded)
+            assertNotNull("Expected Base64 voice note to decode", decodedPath)
+            assertArrayEquals(sampleBytes, File(decodedPath!!).readBytes())
+
+            // Oversized audio (> MAX_RAW_AUDIO_BYTES) must return null gracefully instead of blowing up Firestore
+            val oversizedFile = File(tempDir, "too_big.m4a").apply {
+                writeBytes(ByteArray(VoiceNoteCodec.MAX_RAW_AUDIO_BYTES + 1024) { 1 })
+            }
+            assertNull("Expected oversized voice note to be skipped for inline cloud sync", VoiceNoteCodec.encodeFileToBase64(oversizedFile.absolutePath))
+            assertNull("Expected blank/oversized Base64 decode to return null", VoiceNoteCodec.decodeBase64ToFile(tempDir, "bad", ""))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `meeting audio session controller acquires switches speakerphone and releases safely`() {
+        val controller = MeetingAudioSessionController(context)
+        controller.acquire(defaultSpeakerOn = true)
+        assertTrue(controller.isSpeakerphoneEnabled())
+        controller.setSpeakerphone(false)
+        assertFalse(controller.isSpeakerphoneEnabled())
+        controller.setSpeakerphone(true)
+        assertTrue(controller.isSpeakerphoneEnabled())
+        // Idempotent release must restore audio mode cleanly without throwing
+        controller.release()
+        controller.release()
     }
 }

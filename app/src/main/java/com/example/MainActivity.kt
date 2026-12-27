@@ -292,6 +292,7 @@ private fun LiqaaAppRoot(
     val isRecording by viewModel.isRecording.collectAsStateWithLifecycle()
     val recordingElapsedSec by viewModel.recordingElapsedSec.collectAsStateWithLifecycle()
     val officialWebAppUrl by viewModel.officialWebAppUrl.collectAsStateWithLifecycle()
+    val meetingServerDomain by viewModel.meetingServerDomain.collectAsStateWithLifecycle()
     val hasSeenOnboarding by viewModel.hasSeenOnboarding.collectAsStateWithLifecycle()
     val webPairingCode by viewModel.webPairingCode.collectAsStateWithLifecycle()
     val bundledWebAppHtml = remember { viewModel.readBundledWebAppHtml() }
@@ -573,6 +574,8 @@ private fun LiqaaAppRoot(
                     supportTickets = supportTickets,
                     onReplySupportTicket = viewModel::replySupportTicket,
                     onDeleteSupportTicket = viewModel::deleteSupportTicket,
+                    meetingServerDomain = meetingServerDomain,
+                    onUpdateMeetingServerDomain = viewModel::updateMeetingServerDomain,
                     onMessage = viewModel::showMessage
                 )
             }
@@ -602,6 +605,8 @@ private fun LiqaaAppRoot(
                     isHandRaised = isHandRaised,
                     isDarkMode = isDarkTheme,
                     officialWebAppUrl = officialWebAppUrl,
+                    meetingServerDomain = meetingServerDomain,
+                    onChangeMeetingServer = viewModel::updateMeetingServerDomain,
                     onParticipantJoined = viewModel::onJitsiParticipantJoined,
                     onParticipantLeft = viewModel::onJitsiParticipantLeft,
                     onIncomingMessage = viewModel::onIncomingJitsiMessage,

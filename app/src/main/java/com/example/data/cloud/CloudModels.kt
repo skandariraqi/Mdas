@@ -339,6 +339,8 @@ data class CloudDirectMessage(
     val reactionsSummary: String? = null,
     val edited: Boolean = false,
     val expiresAtMillis: Long = 0L,
+    val voiceAudioBase64: String? = null,
+    val voiceDurationSec: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null
 ) {
     fun toCreateMap(): Map<String, Any> = mapOf<String, Any?>(
@@ -357,6 +359,8 @@ data class CloudDirectMessage(
         "reactionsSummary" to reactionsSummary?.take(500)?.ifBlank { null },
         "edited" to edited,
         "expiresAtMillis" to expiresAtMillis.takeIf { it > 0L },
+        "voiceAudioBase64" to voiceAudioBase64?.take(255_000)?.ifBlank { null },
+        "voiceDurationSec" to voiceDurationSec.takeIf { it > 0L }?.coerceAtMost(600L),
         "createdAt" to FieldValue.serverTimestamp()
     ).filterValues { it != null }.mapValues { it.value!! }
 }

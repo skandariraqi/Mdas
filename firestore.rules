@@ -268,7 +268,8 @@ service cloud.firestore {
           'conversationKey', 'participantUids', 'senderUid', 'receiverUid',
           'senderName', 'content', 'messageType', 'attachedFileName',
           'callRoomCode', 'videoCall', 'read', 'replyToSnippet',
-          'reactionsSummary', 'edited', 'expiresAtMillis', 'createdAt'
+          'reactionsSummary', 'edited', 'expiresAtMillis',
+          'voiceAudioBase64', 'voiceDurationSec', 'createdAt'
         ])
         && isValidString(data.conversationKey, 3, 260)
         && data.participantUids is list && data.participantUids.size() == 2
@@ -285,6 +286,8 @@ service cloud.firestore {
         && isValidOptionalString(data, 'reactionsSummary', 500)
         && (!('edited' in data) || data.edited is bool)
         && (!('expiresAtMillis' in data) || (data.expiresAtMillis is int && data.expiresAtMillis >= 0))
+        && isValidOptionalString(data, 'voiceAudioBase64', 255000)
+        && (!('voiceDurationSec' in data) || (data.voiceDurationSec is int && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 600))
         && isValidTimestamp(data.createdAt);
     }
 

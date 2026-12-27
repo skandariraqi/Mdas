@@ -84,6 +84,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.filled.SupportAgent
@@ -104,6 +105,7 @@ import com.example.data.local.SupportTicketEntity
 import com.example.data.local.UserEntity
 import com.example.data.local.WorkspacePolicies
 import com.example.media.LocalLibraryFileHelper
+import com.example.meeting.JitsiHtmlBuilder
 import com.example.ui.components.UserAvatarBadge
 import com.example.ui.components.copyTextToClipboard
 import com.example.ui.components.formatArabicDateTime
@@ -168,6 +170,8 @@ fun AdminConsoleScreen(
     supportTickets: List<SupportTicketEntity> = emptyList(),
     onReplySupportTicket: (SupportTicketEntity, String, String) -> Unit = { _, _, _ -> },
     onDeleteSupportTicket: (Long) -> Unit = {},
+    meetingServerDomain: String = JitsiHtmlBuilder.DEFAULT_MEETING_SERVER_DOMAIN,
+    onUpdateMeetingServerDomain: (String) -> Unit = {},
     onMessage: (String) -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -601,13 +605,92 @@ fun AdminConsoleScreen(
                         }
                     }
 
-                    // TAB 2: Revocable Invite Links + App Governance Policies
+                    // TAB 2: Revocable Invite Links + App Governance Policies + Meeting Server
                     2 -> {
+                        var customServerDraft by remember(meetingServerDomain) {
+                            mutableStateOf(meetingServerDomain)
+                        }
                         LazyColumn(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Dns,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = "خادم الاجتماعات والبث المرئي",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "الخادم النشط: $meetingServerDomain — يوصى بالخوادم المفتوحة بدون تسجيل مشرف",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            JitsiHtmlBuilder.OPEN_SERVER_PRESETS.forEach { preset ->
+                                                val isSelected = meetingServerDomain.equals(preset.domain, ignoreCase = true)
+                                                FilterChip(
+                                                    selected = isSelected,
+                                                    onClick = {
+                                                        customServerDraft = preset.domain
+                                                        onUpdateMeetingServerDomain(preset.domain)
+                                                    },
+                                                    label = {
+                                                        Text("${preset.labelAr} (${preset.domain})")
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedTextField(
+                                                value = customServerDraft,
+                                                onValueChange = { customServerDraft = it },
+                                                label = { Text("نطاق خادم مخصص") },
+                                                placeholder = { Text("meet.ffmuc.net") },
+                                                singleLine = true,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("admin_meeting_server_input")
+                                            )
+                                            Button(
+                                                onClick = { onUpdateMeetingServerDomain(customServerDraft) },
+                                                modifier = Modifier.testTag("admin_save_meeting_server_button")
+                                            ) {
+                                                Text("حفظ")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             item {
                                 Card(
                                     shape = RoundedCornerShape(20.dp),

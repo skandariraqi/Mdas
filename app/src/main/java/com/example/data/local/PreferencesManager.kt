@@ -70,6 +70,7 @@ data class DonationGoalSettings(
 )
 
 const val DEFAULT_OFFICIAL_WEB_URL = "https://web.madasadaf.com"
+const val DEFAULT_MEETING_SERVER_DOMAIN = "meet.ffmuc.net"
 
 class PreferencesManager(private val context: Context) {
     private val themeModeKey = stringPreferencesKey("theme_mode")
@@ -110,8 +111,9 @@ class PreferencesManager(private val context: Context) {
     private val donationsHeadlineKey = stringPreferencesKey("donations_headline")
     private val donationsDescKey = stringPreferencesKey("donations_description")
 
-    // Official Cloud Web App URL
+    // Official Cloud Web App URL & Meeting Streaming Server
     private val officialWebAppUrlKey = stringPreferencesKey("official_webapp_url")
+    private val meetingServerDomainKey = stringPreferencesKey("meeting_server_domain")
     private val hasSeenOnboardingKey = booleanPreferencesKey("has_seen_onboarding")
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
@@ -198,6 +200,12 @@ class PreferencesManager(private val context: Context) {
 
     val officialWebAppUrl: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[officialWebAppUrlKey]?.takeIf { it.startsWith("https://") } ?: DEFAULT_OFFICIAL_WEB_URL
+    }
+
+    val meetingServerDomain: Flow<String> = context.dataStore.data.map { prefs ->
+        com.example.meeting.JitsiHtmlBuilder.normalizeMeetingDomain(
+            prefs[meetingServerDomainKey] ?: DEFAULT_MEETING_SERVER_DOMAIN
+        )
     }
 
     val hasSeenOnboarding: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -309,6 +317,13 @@ class PreferencesManager(private val context: Context) {
     suspend fun setOfficialWebAppUrl(httpsUrl: String) {
         context.dataStore.edit { prefs ->
             prefs[officialWebAppUrlKey] = httpsUrl.trim().trimEnd('/')
+        }
+    }
+
+    suspend fun setMeetingServerDomain(rawDomain: String) {
+        val clean = com.example.meeting.JitsiHtmlBuilder.normalizeMeetingDomain(rawDomain)
+        context.dataStore.edit { prefs ->
+            prefs[meetingServerDomainKey] = clean
         }
     }
 

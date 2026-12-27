@@ -100,6 +100,7 @@ class LiqaaRepository(
     val adNetworkSettings: Flow<AdNetworkSettings> = preferencesManager.adNetworkSettings
     val donationGoalSettings: Flow<DonationGoalSettings> = preferencesManager.donationGoalSettings
     val officialWebAppUrl: Flow<String> = preferencesManager.officialWebAppUrl
+    val meetingServerDomain: Flow<String> = preferencesManager.meetingServerDomain
     val hasSeenOnboarding: Flow<Boolean> = preferencesManager.hasSeenOnboarding
 
     fun observeUserById(id: Long): Flow<UserEntity?> = userDao.observeUserById(id)
@@ -580,19 +581,37 @@ class LiqaaRepository(
         return "LiqaaMeeting_$sanitized"
     }
 
-    fun buildJitsiUrl(jitsiRoomName: String): String = "https://meet.jit.si/$jitsiRoomName"
+    fun buildJitsiUrl(
+        jitsiRoomName: String,
+        serverDomain: String = com.example.meeting.JitsiHtmlBuilder.DEFAULT_MEETING_SERVER_DOMAIN
+    ): String {
+        val cleanDomain = com.example.meeting.JitsiHtmlBuilder.normalizeMeetingDomain(serverDomain)
+        return "https://$cleanDomain/$jitsiRoomName"
+    }
+
+    suspend fun setMeetingServerDomain(rawDomain: String) {
+        preferencesManager.setMeetingServerDomain(rawDomain)
+    }
 
     fun parseRoomInput(rawInput: String): Pair<String, String> {
         val trimmed = rawInput.trim()
-        val fromUrl = if (trimmed.contains("meet.jit.si/", ignoreCase = true)) {
-            trimmed.substringAfter("meet.jit.si/").substringBefore("?").substringBefore("#").trim('/')
-        } else if (trimmed.contains("room=", ignoreCase = true)) {
-            trimmed.substringAfter("room=").substringBefore("&").trim()
-        } else {
-            trimmed
+        val knownHosts = listOf("meet.ffmuc.net/", "jitsi.riot.im/", "meet.guifi.net/", "meet.jit.si/")
+        val matchedHost = knownHosts.firstOrNull { trimmed.contains(it, ignoreCase = true) }
+        val fromUrl = when {
+            matchedHost != null -> {
+                val idx = trimmed.lowercase().indexOf(matchedHost)
+                trimmed.substring(idx + matchedHost.length).substringBefore("?").substringBefore("#").trim('/')
+            }
+            trimmed.contains("room=", ignoreCase = true) -> {
+                trimmed.substringAfter("room=").substringBefore("&").trim()
+            }
+            trimmed.startsWith("https://", ignoreCase = true) && trimmed.contains("/LiqaaMeeting_", ignoreCase = true) -> {
+                trimmed.substringAfterLast("/").substringBefore("?").substringBefore("#").trim('/')
+            }
+            else -> trimmed
         }
         val cleanCode = fromUrl.ifBlank { generateRoomCode() }.uppercase()
-        val jitsiName = if (fromUrl.startsWith("LiqaaMeeting_", ignoreCase = true) || trimmed.contains("meet.jit.si/", ignoreCase = true)) {
+        val jitsiName = if (fromUrl.startsWith("LiqaaMeeting_", ignoreCase = true) || matchedHost != null) {
             fromUrl.replace(Regex("[^A-Za-z0-9_-]"), "").ifBlank { buildJitsiRoomName(cleanCode) }
         } else {
             buildJitsiRoomName(cleanCode)
@@ -615,7 +634,8 @@ class LiqaaRepository(
         val roomCode = customRoomCode?.trim()?.uppercase()?.ifBlank { generateRoomCode() }
             ?: generateRoomCode()
         val jitsiRoomName = buildJitsiRoomName(roomCode)
-        val meetingUrl = buildJitsiUrl(jitsiRoomName)
+        val activeDomain = preferencesManager.meetingServerDomain.first()
+        val meetingUrl = buildJitsiUrl(jitsiRoomName, activeDomain)
         val policies = preferencesManager.workspacePolicies.first()
         val defaultPass = if (policies.defaultRequirePasscode) {
             (1000..9999).random().toString()
@@ -650,7 +670,8 @@ class LiqaaRepository(
             meetingDao.updateMeetingStatus(existing.roomCode, "مباشر")
             return existing.copy(status = "مباشر")
         }
-        val url = buildJitsiUrl(jitsiName)
+        val activeDomain = preferencesManager.meetingServerDomain.first()
+        val url = buildJitsiUrl(jitsiName, activeDomain)
         val entity = MeetingEntity(
             title = "غرفة اجتماع ($roomCode)",
             description = "انضمام مباشر عبر رمز الغرفة",
@@ -1099,7 +1120,8 @@ class LiqaaRepository(
     suspend fun mergeCloudDirectMessages(
         cloudMessages: List<com.example.data.cloud.CloudDirectMessage>,
         myUid: String,
-        myLocalUserId: Long
+        myLocalUserId: Long,
+        voiceCacheDir: java.io.File? = null
     ): List<DirectMessageEntity> {
         if (myLocalUserId <= 0L || cloudMessages.isEmpty()) return emptyList()
         val now = System.currentTimeMillis()
@@ -1149,6 +1171,16 @@ class LiqaaRepository(
             if (fingerprint in existingFingerprints) return@forEach
             existingFingerprints.add(fingerprint)
 
+            val decodedVoicePath = if (!cm.voiceAudioBase64.isNullOrBlank() && voiceCacheDir != null) {
+                com.example.media.VoiceNoteCodec.decodeBase64ToFile(
+                    cacheDir = voiceCacheDir,
+                    key = cm.id.ifBlank { "${cm.senderUid}_${cm.createdAt?.seconds ?: now}" },
+                    base64Payload = cm.voiceAudioBase64
+                )
+            } else {
+                null
+            }
+
             val entity = DirectMessageEntity(
                 conversationKey = buildConversationKey(senderLocalId, receiverLocalId),
                 senderId = senderLocalId,
@@ -1157,6 +1189,8 @@ class LiqaaRepository(
                 content = cm.content.trim(),
                 messageType = cm.messageType.ifBlank { "text" },
                 attachedFileName = cm.attachedFileName,
+                voiceNotePath = decodedVoicePath,
+                voiceDurationSec = cm.voiceDurationSec,
                 callRoomCode = cm.callRoomCode,
                 isVideoCall = cm.videoCall,
                 isRead = cm.read || senderLocalId == myLocalUserId,

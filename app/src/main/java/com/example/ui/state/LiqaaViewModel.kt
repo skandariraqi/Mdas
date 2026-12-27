@@ -51,8 +51,11 @@ import com.example.data.repository.LiqaaRepository
 import com.example.media.LocalLibraryFileHelper
 import com.example.media.MeetingAudioRecorder
 import com.example.media.RecordingAudioPlayer
+import com.example.media.VoiceNoteCodec
+import com.example.meeting.JitsiHtmlBuilder
 import com.example.meeting.PreJoinConfig
 import com.example.meeting.VideoQualityPreset
+import com.example.data.local.DEFAULT_MEETING_SERVER_DOMAIN
 import com.example.data.local.DEFAULT_OFFICIAL_WEB_URL
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.SafeUrlHelper
@@ -135,7 +138,7 @@ class LiqaaViewModel(
 
     private val audioRecorder = MeetingAudioRecorder(application)
     private val voiceNoteRecorder = MeetingAudioRecorder(application)
-    private val recordingPlayer = RecordingAudioPlayer()
+    private val recordingPlayer = RecordingAudioPlayer(application)
 
     val themeMode: StateFlow<ThemeMode> = repository.themeMode.stateIn(
         viewModelScope,
@@ -429,6 +432,20 @@ class LiqaaViewModel(
         DEFAULT_OFFICIAL_WEB_URL
     )
 
+    val meetingServerDomain: StateFlow<String> = repository.meetingServerDomain.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        DEFAULT_MEETING_SERVER_DOMAIN
+    )
+
+    fun updateMeetingServerDomain(rawDomain: String) {
+        viewModelScope.launch {
+            val normalized = JitsiHtmlBuilder.normalizeMeetingDomain(rawDomain)
+            repository.setMeetingServerDomain(normalized)
+            _snackbarMessage.value = "تم تعيين خادم الاجتماعات والبث إلى: $normalized"
+        }
+    }
+
     val hasSeenOnboarding: StateFlow<Boolean> = repository.hasSeenOnboarding.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -594,7 +611,12 @@ class LiqaaViewModel(
             launch {
                 var initialDmSnapshotProcessed = false
                 cloudRepository.observeDirectMessages(uid).collect { cloudDms ->
-                    val newlyIncoming = repository.mergeCloudDirectMessages(cloudDms, uid, localUser.id)
+                    val newlyIncoming = repository.mergeCloudDirectMessages(
+                        cloudMessages = cloudDms,
+                        myUid = uid,
+                        myLocalUserId = localUser.id,
+                        voiceCacheDir = getApplication<Application>().filesDir
+                    )
                     if (!initialDmSnapshotProcessed) {
                         initialDmSnapshotProcessed = true
                         return@collect
@@ -1188,7 +1210,7 @@ class LiqaaViewModel(
             return false
         }
         if (_isRecordingVoiceNote.value) return true
-        val res = voiceNoteRecorder.startRecording("VN_${cid}")
+        val res = voiceNoteRecorder.startRecording("VN_${cid}", forVoiceNote = true)
         return res.fold(
             onSuccess = {
                 _isRecordingVoiceNote.value = true
@@ -1492,7 +1514,7 @@ class LiqaaViewModel(
     fun startLocalRecording(): Boolean {
         val meeting = _activeMeeting.value ?: return false
         if (_isRecording.value) return true
-        val res = audioRecorder.startRecording(meeting.roomCode)
+        val res = audioRecorder.startRecording(meeting.roomCode, forLiveCall = true)
         return res.fold(
             onSuccess = {
                 _isRecording.value = true
@@ -1514,8 +1536,8 @@ class LiqaaViewModel(
                 _snackbarMessage.value = "بدأ تسجيل الاجتماع وحفظه في مكتبة التسجيلات"
                 true
             },
-            onFailure = { err ->
-                _snackbarMessage.value = "تعذر بدء التسجيل الصوتي: تأكد من إذن الميكروفون (${err.localizedMessage})"
+            onFailure = {
+                _snackbarMessage.value = "تعذر تسجيل الصوت بالتزامن مع المكالمة المباشرة على هذا الجهاز؛ تحقق من إذن الميكروفون أو جرّب بعد إنهاء الاتصال"
                 false
             }
         )
@@ -2523,7 +2545,7 @@ class LiqaaViewModel(
 
     fun startDirectVoiceNote(peer: UserEntity): Boolean {
         if (_isRecordingDirectVoice.value) return true
-        val res = voiceNoteRecorder.startRecording("DM_${peer.id}")
+        val res = voiceNoteRecorder.startRecording("DM_${peer.id}", forVoiceNote = true)
         return res.fold(
             onSuccess = {
                 _isRecordingDirectVoice.value = true
@@ -2564,19 +2586,30 @@ class LiqaaViewModel(
                 voiceDurationSec = result.durationSeconds,
                 expiresAtMillis = expiresAt
             )
+            var syncedAudioCloud = false
             if (cloudRepository.currentUserOrNull() != null) {
                 val peerUid = peer.email.removePrefix("cloud_").substringBefore("@")
                 if (peerUid.isNotBlank()) {
+                    val encodedAudio = withContext(Dispatchers.IO) {
+                        VoiceNoteCodec.encodeFileToBase64(result.filePath)
+                    }
+                    syncedAudioCloud = encodedAudio != null
                     cloudRepository.sendDirectMessageToCloud(
                         receiverUid = peerUid,
                         senderName = me.fullName,
                         content = voiceText,
                         messageType = "voice",
-                        expiresAtMillis = expiresAt
+                        expiresAtMillis = expiresAt,
+                        voiceAudioBase64 = encodedAudio,
+                        voiceDurationSec = result.durationSeconds
                     )
                 }
             }
-            _snackbarMessage.value = "تم إرسال الرسالة الصوتية"
+            _snackbarMessage.value = if (syncedAudioCloud) {
+                "تم إرسال ومزامنة الرسالة الصوتية سحابياً"
+            } else {
+                "تم إرسال الرسالة الصوتية (حُفظ الملف الصوتي محلياً)"
+            }
         }
     }
 
@@ -3433,8 +3466,8 @@ class LiqaaViewModel(
         voiceNoteTimerJob?.cancel()
         directVoiceTimerJob?.cancel()
         slowModeJob?.cancel()
-        audioRecorder.stopRecording()
-        voiceNoteRecorder.stopRecording()
+        audioRecorder.release()
+        voiceNoteRecorder.release()
         recordingPlayer.stop()
     }
 

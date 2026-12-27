@@ -1,21 +1,21 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Mada Sadaf (مَدَى سَدْف) — Production ProGuard / R8 Release Rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve WebView JavaScript bridge methods (LiqaaBridge inside MeetingRoomScreen)
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve Firebase Firestore serialization models (@Keep & data classes)
+-keep class com.example.data.cloud.** { *; }
+-keepclassmembers class com.example.data.cloud.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Preserve Room entities, DAOs, and database classes
+-keep class com.example.data.local.** { *; }
+
+# Preserve meeting HTML/config helpers
+-keep class com.example.meeting.** { *; }
+
+# Keep stack trace line numbers for crash diagnostics while obfuscating source filenames
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
