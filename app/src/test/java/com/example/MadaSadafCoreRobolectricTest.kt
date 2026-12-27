@@ -5,11 +5,13 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.cloud.CloudPublicProfile
 import com.example.data.cloud.FirestoreCloudRepository
+import com.example.data.cloud.NetworkConnectivityMonitor
 import com.example.data.local.AppDatabase
 import com.example.data.local.PasswordHasher
 import com.example.data.local.PreferencesManager
 import com.example.data.local.UserEntity
 import com.example.data.repository.LiqaaRepository
+import com.example.webapp.LocalWebAppServer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -266,5 +268,95 @@ class MadaSadafCoreRobolectricTest {
         assertEquals(idDeviceA, idDeviceB)
         assertNotEquals(idDeviceA, idOther)
         assertTrue(idDeviceA.matches(Regex("^[a-zA-Z0-9_-]{1,128}$")))
+    }
+
+    @Test
+    fun `network connectivity monitor starts checks and stops cleanly`() {
+        val monitor = NetworkConnectivityMonitor(context)
+        // Idempotent start/stop lifecycle must never throw on Android ConnectivityManager
+        monitor.start()
+        monitor.start()
+        val initialStatus = monitor.checkCurrentConnectivity()
+        assertEquals(initialStatus, monitor.isOnline.value)
+        monitor.stop()
+        monitor.stop()
+    }
+
+    @Test
+    fun `direct message edit react delete and channel isolation work accurately`() = runBlocking {
+        val sender = insertTestUser("ليلى", "layla", "layla@madasadaf.com")
+        val receiver = insertTestUser("طارق", "tareq", "tareq@madasadaf.com")
+
+        // Send, edit, react, then delete a direct message
+        repository.sendDirectMessage(
+            senderId = sender.id,
+            receiverId = receiver.id,
+            senderName = sender.fullName,
+            content = "السلام عليكم"
+        )
+        val sent = repository.observeDirectConversation(sender.id, receiver.id).first().single()
+        assertEquals("السلام عليكم", sent.content)
+
+        repository.editDirectMessage(sent, "السلام عليكم ورحمة الله")
+        val edited = repository.observeDirectConversation(sender.id, receiver.id).first().single()
+        assertEquals("السلام عليكم ورحمة الله", edited.content)
+        assertTrue(edited.isEdited)
+
+        repository.reactToDirectMessage(edited, "❤️")
+        val reacted = repository.observeDirectConversation(sender.id, receiver.id).first().single()
+        assertTrue(reacted.reactionsSummary.contains("❤️"))
+
+        repository.deleteDirectMessage(reacted.id)
+        assertTrue(repository.observeDirectConversation(sender.id, receiver.id).first().isEmpty())
+
+        // Verify strict channel content isolation between two distinct channels
+        val channelA = repository.createChannel(
+            name = "قناة التقنية",
+            description = "مساحة معزولة للتقنية",
+            category = "تقنية",
+            folderTag = "تقنية",
+            isPrivate = false,
+            isBroadcastOnly = true,
+            slowModeSeconds = 0,
+            createdBy = sender.fullName
+        )
+        val channelB = repository.createChannel(
+            name = "مجموعة التصميم",
+            description = "مساحة معزولة للتصميم",
+            category = "تصميم",
+            folderTag = "تصميم",
+            isPrivate = true,
+            isBroadcastOnly = false,
+            slowModeSeconds = 0,
+            createdBy = receiver.fullName
+        )
+        repository.addChannelPost(channelA, sender.fullName, sender.role, "تحديث تقني حصري")
+        repository.addChannelPost(channelB, receiver.fullName, receiver.role, "نموذج تصميمي جديد")
+
+        val postsA = repository.observePostsForChannel(channelA).first()
+        val postsB = repository.observePostsForChannel(channelB).first()
+        assertEquals(1, postsA.size)
+        assertEquals(1, postsB.size)
+        assertEquals("تحديث تقني حصري", postsA.single().content)
+        assertEquals("نموذج تصميمي جديد", postsB.single().content)
+        assertTrue(repository.observeDirectConversation(sender.id, receiver.id).first().isEmpty())
+    }
+
+    @Test
+    fun `bundled web app shell loads modern RTL architecture and manifest`() {
+        val loader = LocalWebAppServer(context)
+        val html = loader.readWebAppHtml()
+        val manifest = loader.readManifestJson()
+
+        assertTrue("Expected non-empty Web App HTML", html.isNotBlank())
+        assertTrue("Expected RTL HTML document", html.contains("dir=\"rtl\""))
+        assertTrue("Expected Mada Sadaf Web brand title", html.contains("مَدَى سَدْف ويب"))
+        assertTrue("Expected live network status pill", html.contains("webNetStatusPill"))
+        assertTrue("Expected responsive mobile bottom navigation", html.contains("mobile-bottom-nav"))
+        assertTrue("Expected Readex Pro typography", html.contains("Readex Pro"))
+        assertTrue("Expected IBM Plex Sans Arabic typography", html.contains("IBM Plex Sans Arabic"))
+
+        assertTrue("Expected non-empty Web App manifest", manifest.isNotBlank())
+        assertTrue("Expected Mada Sadaf name in manifest", manifest.contains("مَدَى سَدْف"))
     }
 }

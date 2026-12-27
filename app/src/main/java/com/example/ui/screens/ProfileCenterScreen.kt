@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
@@ -130,9 +129,7 @@ fun ProfileCenterScreen(
     onSetCompactDensity: (Boolean) -> Unit,
     onSetNotificationsEnabled: (Boolean) -> Unit,
     onSubmitTicket: (subject: String, category: String, message: String) -> Unit,
-    onReplyTicket: (SupportTicketEntity, String, String) -> Unit,
     onDeleteTicket: (Long) -> Unit,
-    onOpenAdminConsole: () -> Unit,
     onOpenWebInstallPortal: () -> Unit,
     onOpenDonationsHub: () -> Unit = {},
     onDeleteAccountPermanently: () -> Unit = {},
@@ -151,10 +148,10 @@ fun ProfileCenterScreen(
     var showEditDialog by remember { mutableStateOf(false) }
 
     val tabs = listOf(
-        "الملف والصلاحيات",
-        "الأمان والتشفير",
-        "المظهر والوصول",
-        "الدعم الفني"
+        "الملف الشخصي",
+        "الأمان والخصوصية",
+        "المظهر والتنبيهات",
+        "الدعم والمساعدة"
     )
 
     Scaffold(
@@ -376,13 +373,12 @@ fun ProfileCenterScreen(
                 // Active Tab Body
                 item {
                     when (selectedTab) {
-                        0 -> ProfilePermissionsTabContent(
+                        0 -> ProfilePersonalTabContent(
                             user = user,
                             blockedUsers = blockedUsers,
                             onUnblockUser = onUnblockUser,
                             onSignOut = onSignOut,
                             onEditProfile = { showEditDialog = true },
-                            onOpenAdminConsole = onOpenAdminConsole,
                             onOpenWebInstallPortal = onOpenWebInstallPortal
                         )
 
@@ -419,7 +415,6 @@ fun ProfileCenterScreen(
                             currentUser = user,
                             tickets = supportTickets,
                             onSubmitTicket = onSubmitTicket,
-                            onReplyTicket = onReplyTicket,
                             onDeleteTicket = onDeleteTicket,
                             onOpenWebInstallPortal = onOpenWebInstallPortal,
                             onOpenDonationsHub = onOpenDonationsHub
@@ -487,16 +482,14 @@ private fun ProfileMetricBox(label: String, value: String, modifier: Modifier = 
 }
 
 @Composable
-private fun ProfilePermissionsTabContent(
+private fun ProfilePersonalTabContent(
     user: UserEntity,
     blockedUsers: List<BlockedUserEntity>,
     onUnblockUser: (Long) -> Unit,
     onSignOut: () -> Unit,
     onEditProfile: () -> Unit,
-    onOpenAdminConsole: () -> Unit,
     onOpenWebInstallPortal: () -> Unit
 ) {
-    val isAdmin = user.role == "مدير" || user.role == "مشرف"
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Account Details & Custom Label Card
         Card(
@@ -518,7 +511,7 @@ private fun ProfilePermissionsTabContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Default.Badge, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("البيانات والتسميات المخصصة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("البيانات الشخصية والتسمية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     TextButton(onClick = onEditProfile) { Text("تعديل") }
                 }
@@ -530,7 +523,7 @@ private fun ProfilePermissionsTabContent(
             }
         }
 
-        // Permissions & Access Matrix Card
+        // Personal Account Capabilities Summary (Read-only, separate from Admin Console)
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -545,25 +538,13 @@ private fun ProfilePermissionsTabContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                    Text("صلاحيات الوصول الممنوحة لحسابك", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("مزايا حسابك الشخصي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
 
                 PermissionStatusRow("إنشاء واستضافة الاجتماعات المرئية", user.canCreateMeetings)
-                PermissionStatusRow("البث في القنوات الرسمية", user.canBroadcastChannels || isAdmin)
-                PermissionStatusRow("رفع وعرض الشرائح والكتب والمكتبة", user.canManageFiles || isAdmin)
-                PermissionStatusRow("إشراف الدردشة وتثبيت الرسائل", user.canModerateChat || isAdmin)
-                PermissionStatusRow("إدارة المستخدمين ولوحة التحكم", isAdmin)
-
-                if (isAdmin) {
-                    Button(
-                        onClick = onOpenAdminConsole,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("فتح لوحة إدارة الصلاحيات والمستخدمين")
-                    }
-                }
+                PermissionStatusRow("البث في القنوات الرسمية", user.canBroadcastChannels || user.role == "مدير" || user.role == "مشرف")
+                PermissionStatusRow("رفع وعرض الشرائح والكتب والمكتبة", user.canManageFiles || user.role == "مدير" || user.role == "مشرف")
+                PermissionStatusRow("تثبيت الرسائل في القنوات", user.canModerateChat || user.role == "مدير" || user.role == "مشرف")
             }
         }
 

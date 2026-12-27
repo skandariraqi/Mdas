@@ -85,6 +85,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Reply
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.VolunteerActivism
 import com.example.data.local.AdCampaignEntity
 import com.example.data.local.AdNetworkSettings
@@ -98,6 +100,7 @@ import com.example.data.local.InviteLinkEntity
 import com.example.data.local.LibraryFileEntity
 import com.example.data.local.MeetingEntity
 import com.example.data.local.RecordingEntity
+import com.example.data.local.SupportTicketEntity
 import com.example.data.local.UserEntity
 import com.example.data.local.WorkspacePolicies
 import com.example.media.LocalLibraryFileHelper
@@ -105,6 +108,7 @@ import com.example.ui.components.UserAvatarBadge
 import com.example.ui.components.copyTextToClipboard
 import com.example.ui.components.formatArabicDateTime
 import com.example.ui.components.sharePlainReport
+import com.example.ui.theme.SuccessGreen
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -161,6 +165,9 @@ fun AdminConsoleScreen(
     contentReports: List<ContentReportEntity> = emptyList(),
     onResolveContentReport: (ContentReportEntity, String, String, Boolean) -> Unit = { _, _, _, _ -> },
     onDeleteContentReport: (Long) -> Unit = {},
+    supportTickets: List<SupportTicketEntity> = emptyList(),
+    onReplySupportTicket: (SupportTicketEntity, String, String) -> Unit = { _, _, _ -> },
+    onDeleteSupportTicket: (Long) -> Unit = {},
     onMessage: (String) -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -181,6 +188,7 @@ fun AdminConsoleScreen(
 
     val pendingUsers = remember(users) { users.filter { !it.isApproved } }
     val pendingReportsCount = remember(contentReports) { contentReports.count { it.status == "قيد المراجعة" } }
+    val openTicketsCount = remember(supportTickets) { supportTickets.count { it.status != "تم الحل" } }
     val activeUsersCount = remember(users) { users.count { it.isActive && it.isApproved } }
     val totalStorageBytes = remember(libraryFiles, recordings) {
         libraryFiles.sumOf { it.fileSizeBytes } + recordings.sumOf { it.fileSizeBytes }
@@ -208,9 +216,11 @@ fun AdminConsoleScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "التحكم بالحسابات والصلاحيات والقنوات والأمان",
+                                text = "مساحة إدارية مستقلة • منفصلة عن الإعدادات الشخصية",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -292,6 +302,18 @@ fun AdminConsoleScreen(
                             )
                         },
                         icon = { Icon(Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    )
+                    Tab(
+                        selected = selectedTab == 7,
+                        onClick = { selectedTab = 7 },
+                        text = {
+                            Text(
+                                if (openTicketsCount > 0) "تذاكر الدعم ($openTicketsCount)"
+                                else "تذاكر الدعم"
+                            )
+                        },
+                        icon = { Icon(Icons.Default.SupportAgent, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        modifier = Modifier.testTag("admin_support_tickets_tab")
                     )
                 }
 
@@ -933,10 +955,18 @@ fun AdminConsoleScreen(
                     )
 
                     // TAB 6: UGC Content Reports & Community Safety Moderation
-                    else -> AdminContentReportsTab(
+                    6 -> AdminContentReportsTab(
                         reports = contentReports,
                         onResolveReport = onResolveContentReport,
                         onDeleteReport = onDeleteContentReport,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    // TAB 7: Incoming Support Tickets Management (isolated from Personal Account Settings)
+                    else -> AdminSupportTicketsTab(
+                        tickets = supportTickets,
+                        onReplyTicket = onReplySupportTicket,
+                        onDeleteTicket = onDeleteSupportTicket,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1194,6 +1224,195 @@ private fun AdminContentReportsTab(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminSupportTicketsTab(
+    tickets: List<SupportTicketEntity>,
+    onReplyTicket: (SupportTicketEntity, String, String) -> Unit,
+    onDeleteTicket: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var replyingTicket by remember { mutableStateOf<SupportTicketEntity?>(null) }
+
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Default.SupportAgent,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "إدارة تذاكر الدعم الفني الواردة (${tickets.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "تابع استفسارات وطلبات الصلاحيات الواردة من الأعضاء والرد عليها من مساحة الإدارة المستقلة.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (tickets.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "لا توجد تذاكر دعم فني واردة حالياً.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(20.dp)
+                    )
+                }
+            }
+        } else {
+            items(tickets, key = { it.id }) { ticket ->
+                val isResolved = ticket.status == "تم الحل"
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isResolved) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_ticket_card_${ticket.id}")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = ticket.subject,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                color = if (isResolved) SuccessGreen.copy(alpha = 0.16f) else MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = ticket.status,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isResolved) SuccessGreen else MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${ticket.category} • ${ticket.userName} • ${formatArabicDateTime(ticket.createdAtMillis)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = ticket.message,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (ticket.adminReply.isNotBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "رد الإدارة: ${ticket.adminReply}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = { replyingTicket = ticket }) {
+                                Icon(Icons.Default.Reply, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("رد وتحديث الحالة")
+                            }
+                            IconButton(onClick = { onDeleteTicket(ticket.id) }) {
+                                Icon(
+                                    Icons.Default.DeleteOutline,
+                                    contentDescription = "حذف التذكرة",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    replyingTicket?.let { target ->
+        var replyText by remember { mutableStateOf(target.adminReply) }
+        var status by remember { mutableStateOf(target.status) }
+        AlertDialog(
+            onDismissRequest = { replyingTicket = null },
+            title = { Text("الرد الإداري على التذكرة", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(target.subject, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("مفتوحة", "قيد المعالجة", "تم الحل").forEach { st ->
+                            FilterChip(selected = status == st, onClick = { status = st }, label = { Text(st) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = replyText,
+                        onValueChange = { replyText = it },
+                        label = { Text("نص الرد للعضو") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onReplyTicket(target, replyText, status)
+                        replyingTicket = null
+                    }
+                ) { Text("حفظ الرد") }
+            },
+            dismissButton = {
+                TextButton(onClick = { replyingTicket = null }) { Text("إلغاء") }
+            }
+        )
     }
 }
 

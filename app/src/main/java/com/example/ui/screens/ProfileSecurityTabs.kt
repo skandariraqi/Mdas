@@ -842,16 +842,16 @@ fun SupportHelpTabContent(
     currentUser: UserEntity,
     tickets: List<SupportTicketEntity>,
     onSubmitTicket: (subject: String, category: String, message: String) -> Unit,
-    onReplyTicket: (SupportTicketEntity, String, String) -> Unit,
     onDeleteTicket: (Long) -> Unit,
     onOpenWebInstallPortal: () -> Unit,
     onOpenDonationsHub: () -> Unit = {}
 ) {
-    val isAdmin = currentUser.role == "مدير" || currentUser.role == "مشرف"
+    val myTickets = remember(tickets, currentUser.id) {
+        tickets.filter { it.userId == currentUser.id }
+    }
     var subject by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("الدعم العام") }
     var message by remember { mutableStateOf("") }
-    var replyingTicket by remember { mutableStateOf<SupportTicketEntity?>(null) }
     var expandedFaqIndex by remember { mutableStateOf<Int?>(0) }
 
     val categories = listOf("الدعم العام", "الأمان والتشفير", "الاجتماعات والصوت", "تثبيت الويب", "الحساب والصلاحيات")
@@ -928,8 +928,8 @@ fun SupportHelpTabContent(
             }
         }
 
-        // Support Tickets List
-        if (tickets.isNotEmpty()) {
+        // Personal Support Tickets List (strictly current user's tickets)
+        if (myTickets.isNotEmpty()) {
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -940,11 +940,11 @@ fun SupportHelpTabContent(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        if (isAdmin) "تذاكر الدعم الفني الواردة (${tickets.size})" else "تذاكر الدعم الخاصة بك (${tickets.size})",
+                        "تذاكر الدعم الخاصة بك (${myTickets.size})",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    tickets.forEach { ticket ->
+                    myTickets.forEach { ticket ->
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                             shape = RoundedCornerShape(14.dp),
@@ -1002,13 +1002,6 @@ fun SupportHelpTabContent(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.End
                                 ) {
-                                    if (isAdmin) {
-                                        TextButton(onClick = { replyingTicket = ticket }) {
-                                            Icon(Icons.Default.Reply, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("رد / تحديث")
-                                        }
-                                    }
                                     IconButton(onClick = { onDeleteTicket(ticket.id) }) {
                                         Icon(
                                             Icons.Default.DeleteOutline,
@@ -1079,42 +1072,5 @@ fun SupportHelpTabContent(
                 }
             }
         }
-    }
-
-    replyingTicket?.let { target ->
-        var replyText by remember { mutableStateOf(target.adminReply) }
-        var status by remember { mutableStateOf(target.status) }
-        AlertDialog(
-            onDismissRequest = { replyingTicket = null },
-            title = { Text("الرد على التذكرة", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(target.subject, fontWeight = FontWeight.SemiBold)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("مفتوحة", "قيد المعالجة", "تم الحل").forEach { st ->
-                            FilterChip(selected = status == st, onClick = { status = st }, label = { Text(st) })
-                        }
-                    }
-                    OutlinedTextField(
-                        value = replyText,
-                        onValueChange = { replyText = it },
-                        label = { Text("نص الرد") },
-                        minLines = 3,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onReplyTicket(target, replyText, status)
-                        replyingTicket = null
-                    }
-                ) { Text("حفظ الرد") }
-            },
-            dismissButton = {
-                TextButton(onClick = { replyingTicket = null }) { Text("إلغاء") }
-            }
-        )
     }
 }

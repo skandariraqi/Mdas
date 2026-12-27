@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -69,7 +68,6 @@ fun UsersScreen(
     users: List<UserEntity>,
     themeMode: ThemeMode,
     notificationsEnabled: Boolean,
-    onOpenAdminConsole: () -> Unit,
     onOpenProfileCenter: () -> Unit = {},
     onOpenWebInstallPortal: () -> Unit = {},
     onSetThemeMode: (ThemeMode) -> Unit,
@@ -87,7 +85,6 @@ fun UsersScreen(
     var showEditProfileDialog by remember { mutableStateOf(false) }
 
     val isAdminOrMod = currentUser?.role == "مدير" || currentUser?.role == "مشرف"
-    val pendingApprovalsCount = remember(users) { users.count { !it.isApproved } }
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
@@ -103,81 +100,15 @@ fun UsersScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "الحسابات وإدارة التطبيق",
+                        text = "إدارة الحساب الشخصي",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "أنشئ حسابات المستخدمين وأدر الصلاحيات والملف الشخصي ولوحة إدارة المنصة.",
+                        text = "سجّل الدخول أو أنشئ حسابك الشخصي وتحكم بتفضيلات المظهر والإشعارات.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            }
-
-            // Prominent Admin Console Launch Card for Admins/Moderators
-            if (isAdminOrMod) {
-                item {
-                    Card(
-                        onClick = onOpenAdminConsole,
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("open_admin_console_card")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            Icons.Default.AdminPanelSettings,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSecondary,
-                                            modifier = Modifier.size(28.dp)
-                                        )
-                                    }
-                                }
-                                Column {
-                                    Text(
-                                        text = "لوحة إدارة التطبيق الكاملة",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                    Text(
-                                        text = if (pendingApprovalsCount > 0) {
-                                            "يوجد $pendingApprovalsCount طلب تسجيل بانتظار موافقتك • الإحصائيات، الدعوات، الصلاحيات، والسجل"
-                                        } else {
-                                            "الإحصائيات، موافقات الحسابات، رموز الدعوة المؤقتة، البث العام، وسجل النشاط"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-                                    )
-                                }
-                            }
-                            Button(
-                                onClick = onOpenAdminConsole,
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                            ) {
-                                Text("فتح الإدارة")
-                            }
-                        }
-                    }
                 }
             }
 

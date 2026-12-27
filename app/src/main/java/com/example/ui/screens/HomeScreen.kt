@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
@@ -94,6 +95,7 @@ fun HomeScreen(
     isDarkTheme: Boolean,
     officialWebAppUrl: String,
     cloudSyncStatus: CloudSyncStatus = CloudSyncStatus(),
+    isNetworkOnline: Boolean = true,
     onToggleTheme: () -> Unit,
     onOpenNotifications: () -> Unit,
     onCreateMeetingClick: () -> Unit,
@@ -103,6 +105,7 @@ fun HomeScreen(
     onOpenWebPortalTab: () -> Unit,
     onOpenScheduleTab: () -> Unit,
     onOpenAdminConsole: () -> Unit = {},
+    pendingAdminAlertsCount: Int = 0,
     onOpenProfileCenter: () -> Unit = {},
     onLinkGoogleCloud: () -> Unit = {},
     adNetworkSettings: AdNetworkSettings = AdNetworkSettings(),
@@ -169,8 +172,9 @@ fun HomeScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
+                            .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
                             .clickable(onClick = onOpenProfileCenter)
                             .padding(vertical = 4.dp, horizontal = 4.dp)
@@ -181,16 +185,20 @@ fun HomeScreen(
                             colorIndex = currentUser?.avatarColorIndex ?: 0,
                             size = 44.dp
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "أهلاً، ${currentUser?.fullName ?: "المشرف الرئيسي"}",
+                                text = "أهلاً، ${currentUser?.fullName ?: "مستخدم مَدَى سَدْف"}",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${currentUser?.statusEmoji ?: "🟢"} ${currentUser?.customLabel?.ifBlank { currentUser.role } ?: "مدير"} • الملف والأمان",
+                                text = "${currentUser?.statusEmoji ?: "🟢"} ${currentUser?.customLabel?.ifBlank { currentUser.role } ?: "عضو"} • الملف والأمان",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -211,11 +219,19 @@ fun HomeScreen(
                                 onClick = onOpenAdminConsole,
                                 modifier = Modifier.testTag("home_admin_console_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.AdminPanelSettings,
-                                    contentDescription = "لوحة إدارة التطبيق",
-                                    tint = MaterialTheme.colorScheme.secondary
-                                )
+                                BadgedBox(
+                                    badge = {
+                                        if (pendingAdminAlertsCount > 0) {
+                                            Badge { Text(pendingAdminAlertsCount.coerceAtMost(99).toString()) }
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AdminPanelSettings,
+                                        contentDescription = "لوحة الإدارة المستقلة",
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
                             }
                         }
                         IconButton(
@@ -243,6 +259,46 @@ fun HomeScreen(
                                     imageVector = Icons.Default.Notifications,
                                     contentDescription = "الإشعارات الفورية",
                                     tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Real-time Offline Connectivity Notice
+            if (!isNetworkOnline) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_offline_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudOff,
+                                contentDescription = "لا يوجد اتصال بالإنترنت",
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "أنت غير متصل بالإنترنت حالياً",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Text(
+                                    text = "يمكنك التصفح والكتابة بأمان، وستتم المزامنة السحابية تلقائياً فور عودة الشبكة.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f)
                                 )
                             }
                         }
@@ -341,6 +397,79 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Text("ربط السحابة", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Dedicated Admin Workspace Bar (Strictly isolated from Personal Account Settings)
+            if (currentUser?.role == "مدير" || currentUser?.role == "مشرف") {
+                item {
+                    Card(
+                        onClick = onOpenAdminConsole,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_admin_workspace_card")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.AdminPanelSettings,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "لوحة إدارة المنصة",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (pendingAdminAlertsCount > 0) {
+                                        "يوجد $pendingAdminAlertsCount مهام بانتظار المراجعة • منفصلة عن إعداداتك الشخصية"
+                                    } else {
+                                        "إدارة الحسابات، السياسات، البلاغات وتذاكر الدعم في مساحة مستقلة"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.secondary
+                            ) {
+                                Text(
+                                    text = "دخول",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
                             }
                         }
                     }

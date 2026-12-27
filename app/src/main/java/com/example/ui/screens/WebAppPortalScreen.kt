@@ -70,6 +70,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.ui.components.SafeUrlHelper
 import com.example.ui.components.copyTextToClipboard
+import com.example.ui.theme.BrandBadgeEmerald
+import com.example.ui.theme.BrandBadgeGold
 
 /**
  * Official Cloud Web App Portal («مَدَى سَدْف ويب»).
@@ -159,8 +161,8 @@ fun WebAppPortalScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFF0C5649),
-                            border = BorderStroke(1.dp, Color(0xFFE5C169)),
+                            color = BrandBadgeEmerald,
+                            border = BorderStroke(1.dp, BrandBadgeGold),
                             modifier = Modifier.size(54.dp)
                         ) {
                             Image(

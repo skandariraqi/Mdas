@@ -91,17 +91,13 @@ import com.example.data.cloud.GoogleAuthResult
 import com.example.data.local.WorkspacePolicies
 import com.example.ui.components.PasswordRecoveryDialog
 import com.example.ui.components.PrivacyPolicyDialog
+import com.example.ui.theme.AvatarColors
+import com.example.ui.theme.BrandBadgeEmerald
+import com.example.ui.theme.BrandBadgeGold
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.launch
 
-private val EntryAvatarPalette = listOf(
-    Color(0xFF0B6E5C),
-    Color(0xFFB56E14),
-    Color(0xFF1D527C),
-    Color(0xFF7A3E9D),
-    Color(0xFFC2415B),
-    Color(0xFF2B6F3E)
-)
+private val EntryAvatarPalette = AvatarColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -208,8 +204,8 @@ fun GoogleAuthGateScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = Color(0xFF0C5649),
-                        border = BorderStroke(1.5.dp, Color(0xFFD6B25E).copy(alpha = 0.7f)),
+                        color = BrandBadgeEmerald,
+                        border = BorderStroke(1.5.dp, BrandBadgeGold.copy(alpha = 0.7f)),
                         shadowElevation = 6.dp,
                         modifier = Modifier.size(80.dp)
                     ) {
@@ -439,12 +435,20 @@ fun GoogleAuthGateScreen(
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        Text(
+                            text = "يعمل الحساب بالبريد الإلكتروني محلياً على جهازك، ويمكنك ربطه بحساب Google في أي وقت لتفعيل المزامنة السحابية بين الأجهزة.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         // Clean Pill Mode Switcher
                         Row(
                             modifier = Modifier

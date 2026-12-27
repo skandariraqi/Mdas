@@ -8,6 +8,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+val ReadexProFontFamily = FontFamily(
+    Font(R.font.readex_pro, FontWeight.Normal),
+    Font(R.font.readex_pro, FontWeight.Medium),
+    Font(R.font.readex_pro, FontWeight.SemiBold),
+    Font(R.font.readex_pro, FontWeight.Bold)
+)
+
+val IbmPlexArabicFontFamily = FontFamily(
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.Normal),
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.Medium),
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.Bold)
+)
+
 val CairoFontFamily = FontFamily(
     Font(R.font.cairo, FontWeight.Normal),
     Font(R.font.cairo, FontWeight.Medium),
@@ -23,79 +37,80 @@ val TajawalFontFamily = FontFamily(
 
 val Typography = Typography(
     displayLarge = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = ReadexProFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 36.sp,
-        lineHeight = 46.sp
+        lineHeight = 46.sp,
+        letterSpacing = (-0.25).sp
     ),
     headlineLarge = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = ReadexProFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 28.sp,
         lineHeight = 36.sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = ReadexProFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 30.sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = ReadexProFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 19.sp,
         lineHeight = 26.sp
     ),
     titleLarge = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = ReadexProFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 18.sp,
         lineHeight = 26.sp
     ),
     titleMedium = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = ReadexProFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 23.sp
     ),
     titleSmall = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = ReadexProFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = TajawalFontFamily,
+        fontFamily = IbmPlexArabicFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
+        fontSize = 15.5.sp,
         lineHeight = 24.sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = TajawalFontFamily,
+        fontFamily = IbmPlexArabicFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 21.sp
     ),
     bodySmall = TextStyle(
-        fontFamily = TajawalFontFamily,
+        fontFamily = IbmPlexArabicFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 18.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = ReadexProFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = IbmPlexArabicFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = IbmPlexArabicFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 15.sp

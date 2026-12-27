@@ -10,6 +10,7 @@ import android.os.Build
 import com.example.data.cloud.CloudSyncStatus
 import com.example.data.cloud.FirestoreCloudRepository
 import com.example.data.cloud.GoogleAuthManager
+import com.example.data.cloud.NetworkConnectivityMonitor
 import com.example.data.local.AccentPalette
 import com.google.firebase.auth.FirebaseUser
 import com.example.data.local.ActiveSessionEntity
@@ -127,6 +128,8 @@ class LiqaaViewModel(
 ) : AndroidViewModel(application) {
 
     val cloudSyncStatus: StateFlow<CloudSyncStatus> = cloudRepository.syncStatus
+    private val networkMonitor = NetworkConnectivityMonitor(application)
+    val isNetworkOnline: StateFlow<Boolean> = networkMonitor.isOnline
     private var cloudSyncJob: Job? = null
     private var boundFirebaseUid: String? = null
 
@@ -3403,8 +3406,27 @@ class LiqaaViewModel(
         }
     }
 
+    init {
+        networkMonitor.start()
+        viewModelScope.launch {
+            var wasOffline = false
+            networkMonitor.isOnline.collect { online ->
+                if (!online) {
+                    wasOffline = true
+                } else if (wasOffline) {
+                    wasOffline = false
+                    setAppForegroundPresence(isOnline = true)
+                    cloudRepository.currentUserOrNull()?.let { user ->
+                        onFirebaseUserAuthenticated(user)
+                    }
+                }
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        networkMonitor.stop()
         cloudSyncJob?.cancel()
         timerJob?.cancel()
         recordingTimerJob?.cancel()

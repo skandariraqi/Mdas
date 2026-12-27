@@ -96,6 +96,10 @@ val SuccessGreen = Color(0xFF15803D)
 val ErrorLight = Color(0xFFBA1A1A)
 val ErrorDark = Color(0xFFFFB4AB)
 
+// Brand emblem tokens
+val BrandBadgeEmerald = Color(0xFF0C5649)
+val BrandBadgeGold = Color(0xFFD6B25E)
+
 // Avatar palette
 val AvatarColors = listOf(
     Color(0xFF0B6E5C),

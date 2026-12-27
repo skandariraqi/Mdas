@@ -8,9 +8,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -159,6 +166,7 @@ fun DirectChatScreen(
     forwardRecipients: List<UserEntity> = emptyList(),
     onForwardMessageToPeer: (DirectMessageEntity, UserEntity) -> Unit = { _, _ -> },
     onForwardMessageToSaved: (DirectMessageEntity) -> Unit = {},
+    isPeerTyping: Boolean = false,
     onMessage: (String) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -486,9 +494,59 @@ fun DirectChatScreen(
                                 editingMessage = msg
                                 editDraft = msg.content
                             },
+                            onCopyText = { textToCopy ->
+                                copyTextToClipboard(context, "رسالة", textToCopy)
+                                onMessage("تم نسخ الرسالة")
+                            },
                             onReport = { reportingMessage = msg },
                             onDelete = { onDeleteMessage(msg) }
                         )
+                    }
+                }
+            }
+
+            // Sleek Animated Typing Indicator Pill
+            AnimatedVisibility(visible = isPeerTyping) {
+                val pulse = rememberInfiniteTransition(label = "typingPulse")
+                val dotAlpha by pulse.animateFloat(
+                    initialValue = 0.35f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 650),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "typingDotAlpha"
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        modifier = Modifier.testTag("dm_typing_indicator")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = dotAlpha))
+                            )
+                            Text(
+                                text = "${peer.fullName} يكتب الآن...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
@@ -890,7 +948,7 @@ fun DirectChatScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun DirectMessageBubble(
     msg: DirectMessageEntity,
@@ -905,13 +963,20 @@ private fun DirectMessageBubble(
     onForward: () -> Unit,
     onReact: (String) -> Unit,
     onEdit: () -> Unit,
+    onCopyText: (String) -> Unit,
     onReport: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var showReactionMenu by remember { mutableStateOf(false) }
+    var showContextMenu by remember { mutableStateOf(false) }
     val alignment = if (isMine) Alignment.CenterStart else Alignment.CenterEnd
     val containerColor = if (isMine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
     val contentColor = if (isMine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val bubbleShape = RoundedCornerShape(
+        topStart = 20.dp,
+        topEnd = 20.dp,
+        bottomStart = if (isMine) 6.dp else 20.dp,
+        bottomEnd = if (isMine) 20.dp else 6.dp
+    )
 
     val parsedReactions = remember(msg.reactionsSummary) {
         val map = LinkedHashMap<String, Int>()
@@ -936,13 +1001,22 @@ private fun DirectMessageBubble(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = alignment
     ) {
-        Surface(
-            color = containerColor,
-            contentColor = contentColor,
-            shape = RoundedCornerShape(18.dp),
-            border = if (isMine) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.widthIn(max = 320.dp)
-        ) {
+        Box {
+            Surface(
+                color = containerColor,
+                contentColor = contentColor,
+                shape = bubbleShape,
+                tonalElevation = if (isMine) 0.dp else 1.dp,
+                border = if (isMine) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .widthIn(min = 120.dp, max = 320.dp)
+                    .clip(bubbleShape)
+                    .combinedClickable(
+                        onClick = { showContextMenu = true },
+                        onLongClick = { showContextMenu = true }
+                    )
+                    .testTag("dm_bubble_${msg.id}")
+            ) {
             Column(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1089,122 +1163,122 @@ private fun DirectMessageBubble(
                     }
                 }
 
-                // Footer: Timestamp + Edited + Read + Quick Actions (Reply, React, Edit/Report/Delete)
+                // Clean, uncluttered footer: Timestamp + Edited/Disappearing + Read Status
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = formatArabicDateTime(msg.createdAtMillis) +
-                                (if (msg.isEdited) " • معدّلة" else "") +
-                                (if (msg.expiresAtMillis > 0L) " • ⏳" else ""),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentColor.copy(alpha = 0.7f)
+                    Text(
+                        text = formatArabicDateTime(msg.createdAtMillis) +
+                            (if (msg.isEdited) " • معدّلة" else "") +
+                            (if (msg.expiresAtMillis > 0L) " • ⏳" else ""),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentColor.copy(alpha = 0.68f)
+                    )
+                    if (isMine) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = if (msg.isRead) Icons.Default.DoneAll else Icons.Default.Done,
+                            contentDescription = if (msg.isRead) "مقروءة" else "مرسلة",
+                            tint = if (msg.isRead) MaterialTheme.colorScheme.primary else contentColor.copy(alpha = 0.6f),
+                            modifier = Modifier.size(14.dp)
                         )
-                        if (isMine) {
-                            Icon(
-                                imageVector = if (msg.isRead) Icons.Default.DoneAll else Icons.Default.Done,
-                                contentDescription = if (msg.isRead) "مقروءة" else "مرسلة",
-                                tint = if (msg.isRead) MaterialTheme.colorScheme.primary else contentColor.copy(alpha = 0.6f),
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
                     }
+                }
+            }
+            }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onReply) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Reply,
-                                contentDescription = "رد على الرسالة",
-                                tint = contentColor.copy(alpha = 0.75f),
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = onForward,
-                            modifier = Modifier.testTag("dm_forward_btn_${msg.id}")
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Forward,
-                                contentDescription = "إعادة توجيه الرسالة",
-                                tint = contentColor.copy(alpha = 0.75f),
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                        Box {
-                            IconButton(onClick = { showReactionMenu = true }) {
-                                Icon(
-                                    Icons.Default.AddReaction,
-                                    contentDescription = "تفاعل",
-                                    tint = contentColor.copy(alpha = 0.75f),
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showReactionMenu,
-                                onDismissRequest = { showReactionMenu = false }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    DirectQuickReactions.forEach { emoji ->
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .clip(CircleShape)
-                                                .clickable {
-                                                    showReactionMenu = false
-                                                    onReact(emoji)
-                                                }
-                                        ) {
-                                            Text(
-                                                text = emoji,
-                                                fontSize = 18.sp,
-                                                modifier = Modifier.padding(8.dp)
-                                            )
-                                        }
-                                    }
+            // Modern Context Menu on Tap / Long-Press (Quick Reactions + Actions)
+            DropdownMenu(
+                expanded = showContextMenu,
+                onDismissRequest = { showContextMenu = false }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    DirectQuickReactions.forEach { emoji ->
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable {
+                                    showContextMenu = false
+                                    onReact(emoji)
                                 }
-                            }
-                        }
-                        if (isMine && msg.messageType == "text") {
-                            IconButton(onClick = onEdit) {
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = "تعديل الرسالة",
-                                    tint = contentColor.copy(alpha = 0.75f),
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-                        if (isMine) {
-                            IconButton(onClick = onDelete) {
-                                Icon(
-                                    Icons.Default.DeleteOutline,
-                                    contentDescription = "حذف الرسالة",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        } else {
-                            IconButton(onClick = onReport) {
-                                Icon(
-                                    Icons.Default.Flag,
-                                    contentDescription = "الإبلاغ عن الرسالة",
-                                    tint = contentColor.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
+                        ) {
+                            Text(
+                                text = emoji,
+                                fontSize = 18.sp,
+                                modifier = Modifier.padding(8.dp)
+                            )
                         }
                     }
+                }
+                DropdownMenuItem(
+                    text = { Text("رد على الرسالة") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null) },
+                    onClick = {
+                        showContextMenu = false
+                        onReply()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("إعادة توجيه") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null) },
+                    onClick = {
+                        showContextMenu = false
+                        onForward()
+                    },
+                    modifier = Modifier.testTag("dm_forward_btn_${msg.id}")
+                )
+                if (msg.content.isNotBlank()) {
+                    DropdownMenuItem(
+                        text = { Text("نسخ النص") },
+                        leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                        onClick = {
+                            showContextMenu = false
+                            onCopyText(msg.content)
+                        }
+                    )
+                }
+                if (isMine && msg.messageType == "text") {
+                    DropdownMenuItem(
+                        text = { Text("تعديل الرسالة") },
+                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                        onClick = {
+                            showContextMenu = false
+                            onEdit()
+                        }
+                    )
+                }
+                if (isMine) {
+                    DropdownMenuItem(
+                        text = { Text("حذف الرسالة", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            showContextMenu = false
+                            onDelete()
+                        }
+                    )
+                } else {
+                    DropdownMenuItem(
+                        text = { Text("الإبلاغ عن الرسالة") },
+                        leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
+                        onClick = {
+                            showContextMenu = false
+                            onReport()
+                        }
+                    )
                 }
             }
         }

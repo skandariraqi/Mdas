@@ -41,6 +41,9 @@ jobs:
           elif [ -f debug.keystore.base64 ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
             echo "Restored debug.keystore from debug.keystore.base64"
+          elif [ -f .github/debug-signing.b64 ]; then
+            tr -d '\r\n ' < .github/debug-signing.b64 | base64 -d > debug.keystore
+            echo "Restored debug.keystore from .github/debug-signing.b64 (stable Firebase SHA-1)"
           else
             keytool -genkeypair -v \
               -keystore debug.keystore \
@@ -88,6 +91,9 @@ jobs:
 
       - name: Grant execute permission for Gradle Wrapper
         run: chmod +x ./gradlew
+
+      - name: Run Automated Unit & Robolectric Tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon

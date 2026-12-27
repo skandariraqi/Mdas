@@ -27,12 +27,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
@@ -248,6 +250,7 @@ private fun LiqaaAppRoot(
     }
 
     val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsStateWithLifecycle()
+    val isNetworkOnline by viewModel.isNetworkOnline.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val appearanceSettings by viewModel.appearanceSettings.collectAsStateWithLifecycle()
     val securitySettings by viewModel.securitySettings.collectAsStateWithLifecycle()
@@ -470,12 +473,7 @@ private fun LiqaaAppRoot(
                     onSetCompactDensity = viewModel::setCompactChatDensity,
                     onSetNotificationsEnabled = viewModel::setNotificationsEnabled,
                     onSubmitTicket = viewModel::submitSupportTicket,
-                    onReplyTicket = viewModel::replySupportTicket,
                     onDeleteTicket = viewModel::deleteSupportTicket,
-                    onOpenAdminConsole = {
-                        viewModel.closeProfileCenter()
-                        viewModel.openAdminConsole()
-                    },
                     onOpenWebInstallPortal = {
                         viewModel.closeProfileCenter()
                         viewModel.selectTab(AppTab.WEBAPP)
@@ -572,6 +570,9 @@ private fun LiqaaAppRoot(
                     contentReports = contentReports,
                     onResolveContentReport = viewModel::resolveContentReport,
                     onDeleteContentReport = viewModel::deleteContentReport,
+                    supportTickets = supportTickets,
+                    onReplySupportTicket = viewModel::replySupportTicket,
+                    onDeleteSupportTicket = viewModel::deleteSupportTicket,
                     onMessage = viewModel::showMessage
                 )
             }
@@ -792,6 +793,13 @@ private fun LiqaaAppRoot(
                                 .fillMaxSize()
                                 .padding(innerPadding)
                         ) {
+                            val isCurrentUserAdmin = currentUser?.role == "مدير" || currentUser?.role == "مشرف"
+                            val pendingAdminAlertsCount = remember(users, contentReports, supportTickets) {
+                                users.count { !it.isApproved } +
+                                    contentReports.count { it.status == "قيد المراجعة" } +
+                                    supportTickets.count { it.status != "تم الحل" }
+                            }
+
                             if (useNavRail) {
                                 NavigationRail(modifier = Modifier.fillMaxHeight()) {
                                     railNavItems.forEach { (tab, label, icons) ->
@@ -828,6 +836,28 @@ private fun LiqaaAppRoot(
                                             modifier = Modifier.testTag("rail_${tab.route}")
                                         )
                                     }
+                                    if (isCurrentUserAdmin) {
+                                        NavigationRailItem(
+                                            selected = showAdminConsole,
+                                            onClick = viewModel::openAdminConsole,
+                                            icon = {
+                                                BadgedBox(
+                                                    badge = {
+                                                        if (pendingAdminAlertsCount > 0) {
+                                                            Badge { Text(pendingAdminAlertsCount.coerceAtMost(99).toString()) }
+                                                        }
+                                                    }
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (showAdminConsole) Icons.Filled.AdminPanelSettings else Icons.Outlined.AdminPanelSettings,
+                                                        contentDescription = "لوحة الإدارة"
+                                                    )
+                                                }
+                                            },
+                                            label = { Text("الإدارة") },
+                                            modifier = Modifier.testTag("rail_admin_console")
+                                        )
+                                    }
                                 }
                             }
 
@@ -840,6 +870,7 @@ private fun LiqaaAppRoot(
                                         isDarkTheme = isDarkTheme,
                                         officialWebAppUrl = officialWebAppUrl,
                                         cloudSyncStatus = cloudSyncStatus,
+                                        isNetworkOnline = isNetworkOnline,
                                         onToggleTheme = { viewModel.cycleDarkMode(isDarkTheme) },
                                         onOpenNotifications = { showNotificationsSheet = true },
                                         onCreateMeetingClick = { showCreateDialog = true },
@@ -849,6 +880,7 @@ private fun LiqaaAppRoot(
                                         onOpenWebPortalTab = { viewModel.selectTab(AppTab.WEBAPP) },
                                         onOpenScheduleTab = { viewModel.selectTab(AppTab.SCHEDULE) },
                                         onOpenAdminConsole = viewModel::openAdminConsole,
+                                        pendingAdminAlertsCount = pendingAdminAlertsCount,
                                         onOpenProfileCenter = viewModel::openProfileCenter,
                                         onLinkGoogleCloud = {
                                             scope.launch {
@@ -1066,9 +1098,7 @@ private fun LiqaaAppRoot(
                                             onSetCompactDensity = viewModel::setCompactChatDensity,
                                             onSetNotificationsEnabled = viewModel::setNotificationsEnabled,
                                             onSubmitTicket = viewModel::submitSupportTicket,
-                                            onReplyTicket = viewModel::replySupportTicket,
                                             onDeleteTicket = viewModel::deleteSupportTicket,
-                                            onOpenAdminConsole = viewModel::openAdminConsole,
                                             onOpenWebInstallPortal = { viewModel.selectTab(AppTab.WEBAPP) },
                                             onOpenDonationsHub = viewModel::openDonationsHub,
                                             onDeleteAccountPermanently = {
@@ -1092,7 +1122,6 @@ private fun LiqaaAppRoot(
                                             users = users,
                                             themeMode = themeMode,
                                             notificationsEnabled = notificationsEnabled,
-                                            onOpenAdminConsole = viewModel::openAdminConsole,
                                             onOpenProfileCenter = viewModel::openProfileCenter,
                                             onOpenWebInstallPortal = { viewModel.selectTab(AppTab.WEBAPP) },
                                             onSetThemeMode = viewModel::setThemeMode,
