@@ -103,6 +103,7 @@ fun SecurityPrivacyTabContent(
     onRegenerateFingerprint: () -> Unit,
     onUpdateTwoStep: (Boolean, String) -> Unit,
     onUpdatePrivacy: (phone: String, lastSeen: String, calls: String, groups: String) -> Unit,
+    onUpdateMessagingAndStoriesPrivacy: (messages: String, stories: String) -> Unit = { _, _ -> },
     onTerminateSession: (Long) -> Unit,
     onTerminateOtherSessions: () -> Unit,
     onDeleteAccountPermanently: () -> Unit = {},
@@ -339,6 +340,16 @@ fun SecurityPrivacyTabContent(
                     )
                 }
 
+                PrivacyRuleSelector(
+                    title = "من يمكنه مراسلتي في الدردشة الخاصة",
+                    selected = securitySettings.messagesVisibility,
+                    onSelect = { onUpdateMessagingAndStoriesPrivacy(it, securitySettings.storiesVisibility) }
+                )
+                PrivacyRuleSelector(
+                    title = "من يمكنه رؤية حالتي اليومية (Stories)",
+                    selected = securitySettings.storiesVisibility,
+                    onSelect = { onUpdateMessagingAndStoriesPrivacy(securitySettings.messagesVisibility, it) }
+                )
                 PrivacyRuleSelector(
                     title = "من يمكنه رؤية رقم الهاتف",
                     selected = user.phoneVisibility,

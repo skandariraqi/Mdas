@@ -39,14 +39,17 @@ data class SecuritySettings(
     val appLockPinHash: String = "",
     val appLockPinSalt: String = "",
     val encryptPrivateChats: Boolean = true,
-    val screenPrivacyEnabled: Boolean = false
+    val screenPrivacyEnabled: Boolean = false,
+    val messagesVisibility: String = "الجميع",
+    val storiesVisibility: String = "الجميع"
 )
 
 data class WorkspacePolicies(
     val allowSelfRegistration: Boolean = true,
     val requireAdminApproval: Boolean = false,
     val defaultRequirePasscode: Boolean = false,
-    val allowGuestWebJoin: Boolean = true
+    val allowGuestWebJoin: Boolean = true,
+    val filterChannelSpamLinks: Boolean = true
 )
 
 data class AdNetworkSettings(
@@ -84,6 +87,8 @@ class PreferencesManager(private val context: Context) {
     private val appLockPinSaltKey = stringPreferencesKey("sec_app_lock_pin_salt")
     private val encryptPrivateChatsKey = booleanPreferencesKey("sec_encrypt_dms")
     private val screenPrivacyEnabledKey = booleanPreferencesKey("sec_screen_privacy")
+    private val messagesVisibilityKey = stringPreferencesKey("sec_messages_visibility")
+    private val storiesVisibilityKey = stringPreferencesKey("sec_stories_visibility")
 
     private val currentUserIdKey = longPreferencesKey("current_user_id")
     private val isSignedOutKey = booleanPreferencesKey("is_signed_out")
@@ -92,6 +97,7 @@ class PreferencesManager(private val context: Context) {
     private val requireAdminApprovalKey = booleanPreferencesKey("policy_require_approval")
     private val defaultRequirePasscodeKey = booleanPreferencesKey("policy_default_passcode")
     private val allowGuestWebJoinKey = booleanPreferencesKey("policy_allow_guest_web")
+    private val filterChannelSpamLinksKey = booleanPreferencesKey("policy_filter_spam_links")
 
     // Ads & Monetization Config Keys
     private val adsMasterEnabledKey = booleanPreferencesKey("ads_master_enabled")
@@ -148,7 +154,9 @@ class PreferencesManager(private val context: Context) {
             appLockPinHash = prefs[appLockPinHashKey] ?: "",
             appLockPinSalt = prefs[appLockPinSaltKey] ?: "",
             encryptPrivateChats = prefs[encryptPrivateChatsKey] ?: true,
-            screenPrivacyEnabled = prefs[screenPrivacyEnabledKey] ?: false
+            screenPrivacyEnabled = prefs[screenPrivacyEnabledKey] ?: false,
+            messagesVisibility = prefs[messagesVisibilityKey] ?: "الجميع",
+            storiesVisibility = prefs[storiesVisibilityKey] ?: "الجميع"
         )
     }
 
@@ -169,7 +177,8 @@ class PreferencesManager(private val context: Context) {
             allowSelfRegistration = prefs[allowSelfRegistrationKey] ?: true,
             requireAdminApproval = prefs[requireAdminApprovalKey] ?: false,
             defaultRequirePasscode = prefs[defaultRequirePasscodeKey] ?: false,
-            allowGuestWebJoin = prefs[allowGuestWebJoinKey] ?: true
+            allowGuestWebJoin = prefs[allowGuestWebJoinKey] ?: true,
+            filterChannelSpamLinks = prefs[filterChannelSpamLinksKey] ?: true
         )
     }
 
@@ -262,6 +271,13 @@ class PreferencesManager(private val context: Context) {
         }
     }
 
+    suspend fun setMessagesAndStoriesPrivacy(messagesVisibility: String, storiesVisibility: String) {
+        context.dataStore.edit { prefs ->
+            prefs[messagesVisibilityKey] = messagesVisibility
+            prefs[storiesVisibilityKey] = storiesVisibility
+        }
+    }
+
     suspend fun setCurrentUserId(userId: Long) {
         context.dataStore.edit { prefs ->
             prefs[currentUserIdKey] = userId
@@ -287,6 +303,7 @@ class PreferencesManager(private val context: Context) {
             prefs[requireAdminApprovalKey] = policies.requireAdminApproval
             prefs[defaultRequirePasscodeKey] = policies.defaultRequirePasscode
             prefs[allowGuestWebJoinKey] = policies.allowGuestWebJoin
+            prefs[filterChannelSpamLinksKey] = policies.filterChannelSpamLinks
         }
     }
 

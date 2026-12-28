@@ -478,6 +478,42 @@ interface ChatThreadSettingDao {
     suspend fun upsertSetting(setting: ChatThreadSettingEntity): Long
 }
 
+@Dao
+interface AttendanceDao {
+    @Query("SELECT * FROM attendance_sessions WHERE roomCode = :roomCode ORDER BY joinedAtMillis ASC")
+    suspend fun getSessionsForRoom(roomCode: String): List<AttendanceSessionEntity>
+
+    @Query("SELECT * FROM attendance_sessions WHERE roomCode = :roomCode ORDER BY joinedAtMillis ASC")
+    fun observeSessionsForRoom(roomCode: String): Flow<List<AttendanceSessionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSession(session: AttendanceSessionEntity): Long
+
+    @Update
+    suspend fun updateSession(session: AttendanceSessionEntity)
+
+    @Query("SELECT * FROM attendance_sessions WHERE roomCode = :roomCode AND userId = :userId AND leftAtMillis = 0 ORDER BY joinedAtMillis DESC LIMIT 1")
+    suspend fun getOpenSessionForUser(roomCode: String, userId: Long): AttendanceSessionEntity?
+
+    @Query("SELECT * FROM attendance_reports ORDER BY createdAtMillis DESC")
+    fun observeAllReports(): Flow<List<AttendanceReportEntity>>
+
+    @Query("SELECT * FROM attendance_reports WHERE channelId = :channelId ORDER BY createdAtMillis DESC")
+    fun observeReportsForChannel(channelId: Long): Flow<List<AttendanceReportEntity>>
+
+    @Query("SELECT * FROM attendance_reports WHERE id = :id LIMIT 1")
+    suspend fun getReportById(id: Long): AttendanceReportEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReport(report: AttendanceReportEntity): Long
+
+    @Update
+    suspend fun updateReport(report: AttendanceReportEntity)
+
+    @Query("DELETE FROM attendance_reports WHERE id = :id")
+    suspend fun deleteReportById(id: Long)
+}
+
 
 
 

@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,17 +29,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -52,18 +64,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.local.AttendanceReportEntity
 import com.example.data.local.ChannelEntity
 import com.example.data.local.ChannelPostEntity
 import com.example.data.local.LibraryFileEntity
+import com.example.data.local.MeetingEntity
 import com.example.data.local.PostCommentEntity
 import com.example.data.local.RecordingEntity
 import com.example.data.local.SavedMessageEntity
 import com.example.data.local.UserEntity
 import com.example.ui.components.SlideAndBookStageViewer
+import com.example.ui.theme.LiveRed
 
 @Composable
 fun ChannelsLibraryScreen(
@@ -75,13 +91,15 @@ fun ChannelsLibraryScreen(
     libraryFiles: List<LibraryFileEntity>,
     recordings: List<RecordingEntity>,
     savedMessages: List<SavedMessageEntity>,
+    attendanceReports: List<AttendanceReportEntity> = emptyList(),
+    liveMeetings: List<MeetingEntity> = emptyList(),
     playingRecordingId: Long?,
     playingVoicePostId: Long?,
     isRecordingVoiceNote: Boolean,
     voiceNoteElapsedSec: Long,
     slowModeCooldownSec: Int,
     onSelectChannel: (Long) -> Unit,
-    onCreateChannel: (name: String, desc: String, category: String, isPrivate: Boolean, isBroadcastOnly: Boolean, slowModeSeconds: Int, folderTag: String) -> Unit,
+    onCreateChannel: (name: String, desc: String, category: String, isPrivate: Boolean, isBroadcastOnly: Boolean, slowModeSeconds: Int, folderTag: String, handle: String, spaceType: String) -> Unit,
     onAddChannelPost: (content: String, isSilent: Boolean, isPinned: Boolean) -> Unit,
     onAddPostComment: (ChannelPostEntity, String) -> Unit = { _, _ -> },
     onDeletePostComment: (Long) -> Unit = {},
@@ -95,6 +113,7 @@ fun ChannelsLibraryScreen(
     onAddSavedNote: (title: String, content: String) -> Unit,
     onDeleteSavedMessage: (Long) -> Unit,
     onStartMeetingInChannel: (ChannelEntity) -> Unit,
+    onJoinMeeting: (MeetingEntity) -> Unit = {},
     onJoinRoomCode: (String) -> Unit,
     onImportFileUri: (uri: Uri, channelId: Long, shareInChannel: Boolean) -> Unit,
     onCreatePdfSlideDeck: (title: String, slides: List<Pair<String, String>>, channelId: Long) -> Unit,
@@ -102,6 +121,7 @@ fun ChannelsLibraryScreen(
     onDeleteLibraryFile: (LibraryFileEntity) -> Unit,
     onTogglePlayRecording: (RecordingEntity) -> Unit,
     onDeleteRecording: (RecordingEntity) -> Unit,
+    onDeleteAttendanceReport: (Long) -> Unit = {},
     onReportPost: (ChannelPostEntity, String) -> Unit = { _, _ -> },
     forwardRecipients: List<UserEntity> = emptyList(),
     onForwardPostToPeer: (ChannelPostEntity, String, UserEntity) -> Unit = { _, _, _ -> },
@@ -111,10 +131,11 @@ fun ChannelsLibraryScreen(
     onConsumeOpenChannelRoom: () -> Unit = {},
     onMessage: (String) -> Unit
 ) {
-    // 0 = القنوات والمجموعات, 1 = المكتبة, 2 = التسجيلات, 3 = المحفوظات
+    // 0 = القنوات والمساحات, 1 = المكتبة, 3 = المحفوظات (accessed cleanly from top icons — zero stacked chip clutter!)
     var selectedHubTab by remember { mutableIntStateOf(requestedHubTab) }
-    var selectedFolder by remember { mutableStateOf("الكل") }
-    var channelTypeFilter by remember { mutableStateOf("الكل") } // الكل | القنوات | المجموعات
+    var searchQuery by remember { mutableStateOf("") }
+    // Single Unified Filter Row: الكل | قنوات التدريس | مجموعات النقاش | العامة
+    var selectedSpaceFilter by remember { mutableStateOf("الكل") }
     var isViewingChannelRoom by remember { mutableStateOf(false) }
     var showCreateChannelDialog by remember { mutableStateOf(false) }
     var showCreateSlidesDialog by remember { mutableStateOf(false) }
@@ -135,24 +156,38 @@ fun ChannelsLibraryScreen(
         }
     }
 
-    val folders = remember(channels) {
-        val dynamic = channels.map { it.folderTag.ifBlank { it.category } }.distinct()
-        listOf("الكل") + dynamic
-    }
-    val filteredChannels = remember(channels, selectedFolder, channelTypeFilter) {
+    val spaceFilterOptions = listOf("الكل", "قنوات التدريس", "مجموعات النقاش", "العامة")
+
+    val filteredChannels = remember(channels, selectedSpaceFilter, searchQuery) {
         channels.filter { ch ->
-            val matchesFolder = selectedFolder == "الكل" || ch.folderTag == selectedFolder || ch.category == selectedFolder
-            val matchesType = when (channelTypeFilter) {
-                "القنوات" -> ch.isBroadcastOnly
-                "المجموعات" -> !ch.isBroadcastOnly
+            val resolvedType = ch.spaceType.ifBlank {
+                when {
+                    ch.isBroadcastOnly || ch.category == "تدريب" || ch.category == "بث" -> "قناة تدريس"
+                    ch.category == "فريق" || !ch.isBroadcastOnly -> "مجموعة نقاش"
+                    else -> "عامة"
+                }
+            }
+            val matchesFilter = when (selectedSpaceFilter) {
+                "قنوات التدريس" -> resolvedType == "قناة تدريس" || ch.isBroadcastOnly || ch.category == "تدريب"
+                "مجموعات النقاش" -> resolvedType == "مجموعة نقاش" || (!ch.isBroadcastOnly && !ch.isPrivate && ch.category != "عام")
+                "العامة" -> resolvedType == "عامة" || (!ch.isPrivate && ch.category == "عام")
                 else -> true
             }
-            matchesFolder && matchesType
+            val matchesQuery = searchQuery.isBlank() ||
+                ch.name.contains(searchQuery, ignoreCase = true) ||
+                ch.description.contains(searchQuery, ignoreCase = true) ||
+                ch.handle.contains(searchQuery.removePrefix("@"), ignoreCase = true)
+            matchesFilter && matchesQuery
         }
     }
+
     val activeChannel = channels.firstOrNull { it.id == selectedChannelId }
         ?: filteredChannels.firstOrNull()
         ?: channels.firstOrNull()
+
+    val activeLiveBroadcast = remember(liveMeetings) {
+        liveMeetings.firstOrNull { it.status == "مباشر" }
+    }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -199,13 +234,13 @@ fun ChannelsLibraryScreen(
         val isSplitLayout = maxWidth >= 840.dp
 
         if (!isSplitLayout && isViewingChannelRoom && activeChannel != null) {
-            // Level 2 (Phone): Full, Focused, Clutter-Free Channel Chat Room
             ChannelRoomView(
                 channel = activeChannel,
                 currentUser = currentUser,
                 posts = channelPosts,
                 postComments = postComments,
                 libraryFiles = libraryFiles,
+                attendanceReports = attendanceReports.filter { it.channelId == activeChannel.id },
                 playingVoicePostId = playingVoicePostId,
                 isRecordingVoiceNote = isRecordingVoiceNote,
                 voiceNoteElapsedSec = voiceNoteElapsedSec,
@@ -236,6 +271,7 @@ fun ChannelsLibraryScreen(
                 onDeletePost = onDeletePost,
                 onBookmarkPost = onBookmarkPost,
                 onReportPost = onReportPost,
+                onDeleteAttendanceReport = onDeleteAttendanceReport,
                 forwardRecipients = forwardRecipients,
                 onForwardPostToPeer = onForwardPostToPeer,
                 onJoinRoomCode = onJoinRoomCode,
@@ -243,7 +279,6 @@ fun ChannelsLibraryScreen(
                 onMessage = onMessage
             )
         } else {
-            // Level 1 (Phone) or Split List-Detail (Tablet)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -252,87 +287,101 @@ fun ChannelsLibraryScreen(
                 Column(
                     modifier = if (isSplitLayout && selectedHubTab == 0) {
                         Modifier
-                            .width(340.dp)
+                            .width(360.dp)
                             .fillMaxHeight()
                     } else {
                         Modifier.fillMaxSize()
                     }
                 ) {
-                    // Clean Minimal Top Header (Title + Single "+" Action)
+                    // Clean Minimal Top Header with Utility Icons (Library, Saved, Create) — ZERO multi-row chip stacks!
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+                            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "القنوات والمجموعات",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "قنوات البث، مجموعات النقاش، والمكتبة",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        FilledTonalIconButton(
-                            onClick = { showCreateChannelDialog = true },
-                            modifier = Modifier.testTag("add_channel_button")
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "إنشاء قناة جديدة"
-                            )
-                        }
-                    }
-
-                    // Clean Borderless Pill Segmented Switcher (Single Row, Calm & Minimal)
-                    val hubTabs = listOf(
-                        0 to "القنوات",
-                        1 to "المكتبة (${libraryFiles.size})",
-                        2 to "التسجيلات (${recordings.size})",
-                        3 to "المحفوظات (${savedMessages.size})"
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(hubTabs, key = { it.first }) { (index, label) ->
-                            val selected = selectedHubTab == index
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable {
-                                        selectedHubTab = index
-                                        onHubTabChanged(index)
+                            if (selectedHubTab != 0) {
+                                IconButton(
+                                    onClick = {
+                                        selectedHubTab = 0
+                                        onHubTabChanged(0)
                                     }
-                            ) {
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "العودة للقنوات")
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = when (selectedHubTab) {
+                                        1 -> "مكتبة الملفات والشرائح"
+                                        3 -> "الرسائل المحفوظة"
+                                        else -> "القنوات والمساحات"
                                     },
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = when (selectedHubTab) {
+                                        1 -> "الشرائح والكتب والمستندات (${libraryFiles.size})"
+                                        3 -> "ملاحظاتك ومرجعياتك الشخصية (${savedMessages.size})"
+                                        else -> "مساحات التدريس • قنوات البث • مجموعات النقاش"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            IconButton(
+                                onClick = {
+                                    val next = if (selectedHubTab == 1) 0 else 1
+                                    selectedHubTab = next
+                                    onHubTabChanged(next)
+                                },
+                                modifier = Modifier.testTag("spaces_library_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FolderOpen,
+                                    contentDescription = "مكتبة الملفات",
+                                    tint = if (selectedHubTab == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val next = if (selectedHubTab == 3) 0 else 3
+                                    selectedHubTab = next
+                                    onHubTabChanged(next)
+                                },
+                                modifier = Modifier.testTag("spaces_saved_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Bookmark,
+                                    contentDescription = "المحفوظات",
+                                    tint = if (selectedHubTab == 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            FilledTonalIconButton(
+                                onClick = { showCreateChannelDialog = true },
+                                modifier = Modifier.testTag("add_channel_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "إنشاء قناة أو مساحة جديدة"
                                 )
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
                     when (selectedHubTab) {
                         0 -> {
@@ -340,87 +389,114 @@ fun ChannelsLibraryScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
-                                contentPadding = PaddingValues(vertical = 8.dp)
+                                contentPadding = PaddingValues(bottom = 16.dp)
                             ) {
-                                // Broadcast Channels vs Interactive Groups Filter
-                                item {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        items(listOf("الكل", "القنوات", "المجموعات")) { typeLabel ->
-                                            val isSelected = channelTypeFilter == typeLabel
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = if (isSelected) {
-                                                    MaterialTheme.colorScheme.primaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                                },
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .clickable { channelTypeFilter = typeLabel }
-                                                    .testTag("channel_type_filter_$typeLabel")
-                                            ) {
-                                                Text(
-                                                    text = typeLabel,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (isSelected) {
-                                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    },
-                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Subtle Folder Filter Strip (only if multiple folders exist)
-                                if (folders.size > 2) {
-                                    item {
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                // 1. Live Active Broadcast Banner at Top (1-tap Join)
+                                if (activeLiveBroadcast != null) {
+                                    item(key = "live_broadcast_banner") {
+                                        Surface(
+                                            color = LiveRed.copy(alpha = 0.10f),
+                                            shape = RoundedCornerShape(18.dp),
+                                            border = BorderStroke(1.dp, LiveRed.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 6.dp)
                                         ) {
-                                            items(folders) { folder ->
-                                                val isChosen = selectedFolder == folder
-                                                Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = if (isChosen) {
-                                                        MaterialTheme.colorScheme.secondaryContainer
-                                                    } else {
-                                                        MaterialTheme.colorScheme.surface
-                                                    },
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .clickable { selectedFolder = folder }
-                                                ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Podcasts,
+                                                    contentDescription = null,
+                                                    tint = LiveRed,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
                                                     Text(
-                                                        text = folder,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Normal,
-                                                        color = if (isChosen) {
-                                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                        },
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                                        text = "بث مباشر نشط الآن",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = LiveRed,
+                                                        fontWeight = FontWeight.Bold
                                                     )
+                                                    Text(
+                                                        text = activeLiveBroadcast.title,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                Button(
+                                                    onClick = { onJoinMeeting(activeLiveBroadcast) },
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = LiveRed,
+                                                        contentColor = Color.White
+                                                    ),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                                ) {
+                                                    Text("انضم", maxLines = 1, softWrap = false)
                                                 }
                                             }
                                         }
                                     }
                                 }
 
+                                // 2. Unified Top Search Bar
+                                item(key = "spaces_search") {
+                                    OutlinedTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        placeholder = { Text("ابحث عن قناة أو مساحة أو @handle...") },
+                                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                                            .testTag("spaces_search_input")
+                                    )
+                                }
+
+                                // 3. ONE Single Clean Filter Row (الكل | قنوات التدريس | مجموعات النقاش | العامة)
+                                item(key = "spaces_single_filter_row") {
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.testTag("spaces_filter_row")
+                                    ) {
+                                        items(spaceFilterOptions) { label ->
+                                            FilterChip(
+                                                selected = selectedSpaceFilter == label,
+                                                onClick = { selectedSpaceFilter = label },
+                                                label = {
+                                                    Text(
+                                                        text = label,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("channel_type_filter_$label")
+                                            )
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                }
+
                                 if (filteredChannels.isEmpty()) {
                                     item {
                                         CleanHubEmptyState(
                                             icon = Icons.Default.Forum,
-                                            title = "لا توجد قنوات في هذا التصنيف",
-                                            subtitle = "اضغط على زر (+) في الأعلى لإنشاء قناة جديدة للتدريب أو الفريق."
+                                            title = "لا توجد قنوات أو مساحات مطابقة",
+                                            subtitle = "اضغط على (+) في الأعلى لإنشاء مساحة تدريس أو قناة عامة بمعرّف @handle."
                                         )
                                     }
                                 } else {
@@ -454,18 +530,7 @@ fun ChannelsLibraryScreen(
                             }
                         }
 
-                        2 -> {
-                            Box(modifier = Modifier.weight(1f)) {
-                                MeetingRecordingsTab(
-                                    recordings = recordings,
-                                    playingRecordingId = playingRecordingId,
-                                    onTogglePlayRecording = onTogglePlayRecording,
-                                    onDeleteRecording = onDeleteRecording
-                                )
-                            }
-                        }
-
-                        3 -> {
+                        else -> {
                             Box(modifier = Modifier.weight(1f)) {
                                 SavedBookmarksTab(
                                     savedMessages = savedMessages,
@@ -490,6 +555,7 @@ fun ChannelsLibraryScreen(
                             posts = channelPosts,
                             postComments = postComments,
                             libraryFiles = libraryFiles,
+                            attendanceReports = attendanceReports.filter { it.channelId == activeChannel.id },
                             playingVoicePostId = playingVoicePostId,
                             isRecordingVoiceNote = isRecordingVoiceNote,
                             voiceNoteElapsedSec = voiceNoteElapsedSec,
@@ -520,6 +586,7 @@ fun ChannelsLibraryScreen(
                             onDeletePost = onDeletePost,
                             onBookmarkPost = onBookmarkPost,
                             onReportPost = onReportPost,
+                            onDeleteAttendanceReport = onDeleteAttendanceReport,
                             forwardRecipients = forwardRecipients,
                             onForwardPostToPeer = onForwardPostToPeer,
                             onJoinRoomCode = onJoinRoomCode,
@@ -535,9 +602,9 @@ fun ChannelsLibraryScreen(
     if (showCreateChannelDialog) {
         CreateChannelDialog(
             onDismiss = { showCreateChannelDialog = false },
-            onConfirm = { name, desc, cat, isPriv, isBroadcast, slowSec, folder ->
+            onConfirm = { name, desc, cat, isPriv, isBroadcast, slowSec, folder, handle, spaceType ->
                 showCreateChannelDialog = false
-                onCreateChannel(name, desc, cat, isPriv, isBroadcast, slowSec, folder)
+                onCreateChannel(name, desc, cat, isPriv, isBroadcast, slowSec, folder, handle, spaceType)
             }
         )
     }
@@ -559,15 +626,16 @@ private fun ChannelDirectoryRow(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val isTeachingSpace = channel.spaceType == "قناة تدريس" || channel.isBroadcastOnly || channel.category == "تدريب"
     val avatarBg = when {
-        channel.isBroadcastOnly -> MaterialTheme.colorScheme.secondaryContainer
+        isTeachingSpace -> MaterialTheme.colorScheme.primaryContainer
         channel.isPrivate -> MaterialTheme.colorScheme.tertiaryContainer
-        else -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer
     }
     val avatarTint = when {
-        channel.isBroadcastOnly -> MaterialTheme.colorScheme.onSecondaryContainer
+        isTeachingSpace -> MaterialTheme.colorScheme.onPrimaryContainer
         channel.isPrivate -> MaterialTheme.colorScheme.onTertiaryContainer
-        else -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
     }
 
     Surface(
@@ -598,8 +666,9 @@ private fun ChannelDirectoryRow(
                 ) {
                     Icon(
                         imageVector = when {
-                            channel.isBroadcastOnly -> Icons.Default.Campaign
+                            isTeachingSpace -> Icons.Default.School
                             channel.isPrivate -> Icons.Default.Lock
+                            channel.isBroadcastOnly -> Icons.Default.Campaign
                             else -> Icons.Default.Tag
                         },
                         contentDescription = null,
@@ -624,18 +693,18 @@ private fun ChannelDirectoryRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (channel.isBroadcastOnly) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = "بث",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = channel.spaceType.ifBlank { if (isTeachingSpace) "قناة تدريس" else "نقاش" },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
                         }
                         if (channel.slowModeSeconds > 0) {
                             Icon(
@@ -648,7 +717,12 @@ private fun ChannelDirectoryRow(
                     }
 
                     Text(
-                        text = channel.description.ifBlank { "اضغط لفتح القناة والمشاركة مع الأعضاء" },
+                        text = buildString {
+                            if (channel.handle.isNotBlank()) {
+                                append("@${channel.handle} • ")
+                            }
+                            append(channel.description.ifBlank { "مساحة منظمة للدروس والنقاش والمكتبة والبث المباشر" })
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -658,7 +732,7 @@ private fun ChannelDirectoryRow(
 
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "فتح القناة",
+                    contentDescription = "فتح المساحة",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.size(20.dp)
                 )

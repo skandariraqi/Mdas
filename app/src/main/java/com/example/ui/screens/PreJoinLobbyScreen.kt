@@ -79,11 +79,17 @@ fun PreJoinLobbyScreen(
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val isAudienceListener = remember(meeting, currentUser) {
+        (meeting.isStageBroadcast || meeting.category == "بث مسرح" || meeting.channelId > 0L) &&
+            currentUser != null &&
+            currentUser.role == "مشارك" &&
+            meeting.hostUserId != currentUser.id
+    }
     var displayName by remember(currentUser) {
         mutableStateOf(currentUser?.fullName ?: "مشارك مَدَى سَدْف")
     }
-    var micMuted by remember { mutableStateOf(false) }
-    var camMuted by remember { mutableStateOf(false) }
+    var micMuted by remember(isAudienceListener) { mutableStateOf(isAudienceListener) }
+    var camMuted by remember(isAudienceListener) { mutableStateOf(isAudienceListener) }
     var qualityPreset by remember { mutableStateOf(VideoQualityPreset.HD) }
     var passcode by remember(meeting) { mutableStateOf(meeting.passcode) }
 
@@ -127,6 +133,27 @@ fun PreJoinLobbyScreen(
                                 text = "${meeting.title} • ${meeting.roomCode}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                if (isAudienceListener) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("stage_audience_silent_notice")
+                        ) {
+                            Text(
+                                text = "نمط المسرح والمستمعين: ستنضم كمستمع بصمت افتراضي (الميكروفون والكاميرا مغلقان) للحفاظ على الهدوء وتقليل استهلاك الإنترنت، ويمكنك طلب التحدث برفع اليد.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(12.dp)
                             )
                         }
                     }

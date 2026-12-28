@@ -88,10 +88,11 @@ class FirestoreCloudRepository(context: Context) {
         }
         val effective = firestoreEx ?: t
         FirestoreErrorHandler.logFirestoreError(effective, OperationType.LIST, path)
+        // Handle cloud sync errors silently without exposing raw technical codes to end users
         _syncStatus.update {
             it.copy(
                 syncing = false,
-                lastError = effective.localizedMessage ?: "تعذر المزامنة مع Firestore"
+                lastError = null
             )
         }
     }
@@ -233,7 +234,7 @@ class FirestoreCloudRepository(context: Context) {
         } catch (e: Exception) {
             FirestoreErrorHandler.logFirestoreError(e, OperationType.WRITE, "$privatePath | $publicPath")
             _syncStatus.update {
-                it.copy(syncing = false, lastError = e.localizedMessage ?: "خطأ في تهيئة الملف السحابي")
+                it.copy(syncing = false, lastError = null)
             }
             Result.failure(e)
         }

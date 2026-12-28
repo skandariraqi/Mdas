@@ -58,6 +58,8 @@ data class MeetingEntity(
     val status: String = "قادم", // "قادم", "مباشر", "مكتمل"
     val reminderEnabled: Boolean = true,
     val passcode: String = "",
+    val channelId: Long = 0L,
+    val isStageBroadcast: Boolean = false,
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
@@ -140,6 +142,8 @@ data class ChannelEntity(
     val isBroadcastOnly: Boolean = false, // Broadcast Channel (Admins/Trainers post only)
     val slowModeSeconds: Int = 0, // Slow Mode (0, 10, 30, 60)
     val inviteCode: String = "", // Channel Invite Link code
+    val handle: String = "", // Unique public @handle (e.g. "madasadaf_lessons")
+    val spaceType: String = "قناة تدريس", // "قناة تدريس", "مجموعة نقاش", "عامة"
     val createdBy: String = "المشرف الرئيسي",
     val createdAtMillis: Long = System.currentTimeMillis()
 )
@@ -481,8 +485,49 @@ data class ChatThreadSettingEntity(
     val updatedAtMillis: Long = System.currentTimeMillis()
 )
 
+// Automatic Background Broadcast Attendance Segment (supports merging reconnects per user)
+@Entity(
+    tableName = "attendance_sessions",
+    indices = [Index(value = ["roomCode"]), Index(value = ["channelId"]), Index(value = ["userId"])]
+)
+data class AttendanceSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val roomCode: String,
+    val channelId: Long = 0L,
+    val userId: Long,
+    val userName: String,
+    val userRole: String = "مشارك",
+    val joinedAtMillis: Long = System.currentTimeMillis(),
+    val leftAtMillis: Long = 0L,
+    val activeDurationSeconds: Long = 0L,
+    val verifiedQuickCheck: Boolean = false,
+    val handRaisesCount: Int = 0,
+    val questionsAskedCount: Int = 0
+)
 
-
-
-
-
+// Auto-generated Post-Broadcast Attendance Summary Report (saved to Channel Library & Live Archive)
+@Entity(
+    tableName = "attendance_reports",
+    indices = [Index(value = ["roomCode"]), Index(value = ["channelId"]), Index(value = ["createdAtMillis"])]
+)
+data class AttendanceReportEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val roomCode: String,
+    val channelId: Long = 0L,
+    val channelName: String = "",
+    val meetingTitle: String,
+    val hostName: String,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long,
+    val totalDurationMinutes: Int = 1,
+    val totalParticipants: Int = 0,
+    val peakParticipants: Int = 0,
+    val presentCount: Int = 0,
+    val partialCount: Int = 0,
+    val absentCount: Int = 0,
+    val averageStayMinutes: Int = 0,
+    val rowsJson: String = "[]",
+    val csvContent: String = "",
+    val pdfFilePath: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis()
+)

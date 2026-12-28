@@ -69,6 +69,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.ui.graphics.Color
 import com.example.data.local.CallLogEntity
 import com.example.data.local.ChannelEntity
 import com.example.data.local.ChatThreadSettingEntity
@@ -109,6 +115,10 @@ fun ConnectScreen(
     onJoinCallRoom: (roomCode: String, isVideo: Boolean) -> Unit,
     onDeleteCallLog: (Long) -> Unit,
     onGoToCreateAccount: () -> Unit,
+    unreadNotificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
+    onOpenGlobalSearch: () -> Unit = {},
+    onOpenChannelsTab: () -> Unit = {},
     stories: List<SocialStoryEntity> = emptyList(),
     publicChannels: List<ChannelEntity> = emptyList(),
     blockedUserIds: List<Long> = emptyList(),
@@ -125,10 +135,10 @@ fun ConnectScreen(
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=المحادثات, 1=الأشخاص والمتابعة, 2=المكالمات
+    var selectedTab by remember { mutableIntStateOf(0) } // 0=المحادثات, 1=جهات الاتصال, 2=المكالمات
     var searchQuery by remember { mutableStateOf("") }
     var peopleFilter by remember { mutableStateOf("الكل") }
-    var inboxFilter by remember { mutableStateOf("الكل") } // الكل، غير مقروءة، الأصدقاء، العمل، المؤرشفة
+    var inboxFilter by remember { mutableStateOf("الكل") } // الكل، غير مقروءة، الأصدقاء، العمل، المجموعات، المؤرشفة
 
     val myId = currentUser?.id ?: -1L
     val blockedSet = remember(blockedUserIds) { blockedUserIds.toSet() }
@@ -203,8 +213,37 @@ fun ConnectScreen(
 
     var selectedPreviewPeerId by remember { mutableStateOf<Long?>(null) }
 
+    Scaffold(
+        containerColor = Color.Transparent,
+        floatingActionButton = {
+            if (selectedTab == 0) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        if (otherUsers.isNotEmpty()) {
+                            selectedTab = 1
+                        } else {
+                            val handle = currentUser?.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "مَدَى سَدْف"
+                            copyTextToClipboard(
+                                context,
+                                "دعوة مَدَى سَدْف",
+                                "انضم إليّ على منصة مَدَى سَدْف للتواصل والبث المباشر ($handle)"
+                            )
+                            onMessage("تم نسخ رسالة دعوة جهة اتصال للمشاركة")
+                        }
+                    },
+                    icon = { Icon(Icons.Default.AddComment, contentDescription = null) },
+                    text = { Text("محادثة جديدة", maxLines = 1, softWrap = false) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.testTag("fab_new_chat")
+                )
+            }
+        }
+    ) { scaffoldPadding ->
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(scaffoldPadding),
         contentAlignment = Alignment.TopCenter
     ) {
         val isSplitFoldable = maxWidth >= 780.dp
@@ -224,12 +263,12 @@ fun ConnectScreen(
                 .weight(1.25f)
                 .fillMaxSize()
         ) {
-            // Header + Social Follow Counters
+            // Clean Minimal Mada Sadaf Chats Header
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -238,40 +277,34 @@ fun ConnectScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "الرسائل الخاصة والمتابعة والاتصال",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            text = "مَدَى سَدْف • الدردشة",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "تواصل مباشر مع الأعضاء عبر المحادثات والرسائل الصوتية والمكالمات الصوتية والفيديو",
+                            text = "محادثات فورية • رسائل صوتية • مكالمات مباشرة",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-
-                // Follow & Network Stats Strip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SocialStatPill(
-                        label = "أتابعهم",
-                        count = followingIds.size,
-                        modifier = Modifier.weight(1f)
-                    )
-                    SocialStatPill(
-                        label = "المتابعون",
-                        count = followerIds.size,
-                        modifier = Modifier.weight(1f)
-                    )
-                    SocialStatPill(
-                        label = "الأعضاء",
-                        count = otherUsers.size,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenGlobalSearch,
+                            modifier = Modifier.testTag("chats_global_search_button")
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = "بحث شامل")
+                        }
+                        IconButton(
+                            onClick = onOpenNotifications,
+                            modifier = Modifier.testTag("chats_notifications_button")
+                        ) {
+                            Icon(Icons.Default.Notifications, contentDescription = "التنبيهات")
+                        }
+                    }
                 }
 
                 OutlinedTextField(
@@ -280,6 +313,7 @@ fun ConnectScreen(
                     placeholder = { Text("ابحث بالاسم أو @username أو الرسائل...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -288,25 +322,25 @@ fun ConnectScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("المحادثات (${conversations.size})") },
+                    text = { Text("المحادثات (${conversations.size})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     icon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("استكشاف (${otherUsers.size})") },
-                    icon = { Icon(Icons.Default.Explore, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    text = { Text("جهات الاتصال (${otherUsers.size})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                    icon = { Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 )
                 Tab(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
-                    text = { Text("المكالمات (${callLogs.size})") },
+                    text = { Text("المكالمات (${callLogs.size})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     icon = { Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 )
             }
 
             when (selectedTab) {
-                // TAB 0: Private Conversations Inbox + Stories Strip + Smart Folders
+                // TAB 0: Private Conversations Inbox + Single Stories Strip + Single Filter Row
                 0 -> {
                     LazyColumn(
                         modifier = Modifier
@@ -338,13 +372,20 @@ fun ConnectScreen(
                                     "غير مقروءة" to "غير مقروءة",
                                     "الأصدقاء" to "الأصدقاء",
                                     "العمل" to "العمل",
+                                    "المجموعات" to "المجموعات",
                                     "المؤرشفة" to if (archivedCount > 0) "المؤرشفة ($archivedCount)" else "المؤرشفة"
                                 )
                                 items(filters, key = { it.first }) { (key, label) ->
                                     FilterChip(
                                         selected = inboxFilter == key,
-                                        onClick = { inboxFilter = key },
-                                        label = { Text(label) },
+                                        onClick = {
+                                            if (key == "المجموعات") {
+                                                onOpenChannelsTab()
+                                            } else {
+                                                inboxFilter = key
+                                            }
+                                        },
+                                        label = { Text(label, maxLines = 1, softWrap = false) },
                                         modifier = Modifier.testTag("inbox_filter_$key")
                                     )
                                 }
@@ -370,38 +411,45 @@ fun ConnectScreen(
                                             modifier = Modifier.size(44.dp)
                                         )
                                         Text(
-                                            text = if (inboxFilter == "الكل") "لا توجد محادثات خاصة بعد" else "لا توجد محادثات في «$inboxFilter»",
+                                            text = if (inboxFilter == "الكل") "ابدأ محادثتك الأولى على مَدَى سَدْف" else "لا توجد محادثات في «$inboxFilter»",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = if (inboxFilter != "الكل") {
-                                                "يمكنك تنظيم محادثاتك في المجلدات أو الأرشيف عبر زر الخيارات (⋮) بجانب أي محادثة."
-                                            } else if (otherUsers.isEmpty()) {
-                                                "أنشئ حسابات لمستخدمين آخرين لتبدأ المراسلة الخاصة والمتابعة والاتصال الصوتي والفيديو بينهم."
+                                                "يمكنك تصنيف محادثاتك في المجلدات أو الأرشيف عبر قائمة الخيارات بجانب كل محادثة."
                                             } else {
-                                                "اختر أي مستخدم من تبويب «استكشاف» لبدء محادثة خاصة أو اتصال صوتي أو فيديو مباشر."
+                                                "اختر جهة اتصال لبدء المراسلة الخاصة والمكالمات، أو ادعُ زملاءك وطلابك للانضمام إليك."
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Button(
                                             onClick = {
-                                                if (inboxFilter != "الكل") inboxFilter = "الكل"
-                                                else if (otherUsers.isEmpty()) onGoToCreateAccount()
-                                                else selectedTab = 1
+                                                if (inboxFilter != "الكل") {
+                                                    inboxFilter = "الكل"
+                                                } else if (otherUsers.isNotEmpty()) {
+                                                    selectedTab = 1
+                                                } else {
+                                                    val handle = currentUser?.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "مَدَى سَدْف"
+                                                    copyTextToClipboard(
+                                                        context,
+                                                        "دعوة مَدَى سَدْف",
+                                                        "انضم إليّ على منصة مَدَى سَدْف للتواصل والبث المباشر ($handle)"
+                                                    )
+                                                    onMessage("تم نسخ رسالة دعوة جهة اتصال لمشاركتها")
+                                                }
                                             }
                                         ) {
                                             Icon(
-                                                if (otherUsers.isEmpty()) Icons.Default.PersonAdd else Icons.Default.People,
+                                                if (otherUsers.isEmpty()) Icons.Default.Share else Icons.Default.AddComment,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 if (inboxFilter != "الكل") "عرض كل المحادثات"
-                                                else if (otherUsers.isEmpty()) "إنشاء حساب مستخدم"
-                                                else "استعراض الأشخاص"
+                                                else "بدء محادثة جديدة / دعوة جهة اتصال"
                                             )
                                         }
                                     }
@@ -762,14 +810,24 @@ fun ConnectScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "أضف حسابات للمدربين والمشاركين لتتمكن من متابعتهم ومراسلتهم والاتصال بهم صوتاً وفيديو.",
+                                            text = "شارك معرّفك العام مع زملائك وأصدقائك ليظهروا هنا وتبدأ المراسلة والمكالمات فوراً.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Button(onClick = onGoToCreateAccount) {
-                                            Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Button(
+                                            onClick = {
+                                                val handle = currentUser?.username?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "مَدَى سَدْف"
+                                                copyTextToClipboard(
+                                                    context,
+                                                    "دعوة مَدَى سَدْف",
+                                                    "انضم إليّ على منصة مَدَى سَدْف للتواصل والبث المباشر ($handle)"
+                                                )
+                                                onMessage("تم نسخ دعوة جهة الاتصال للمشاركة")
+                                            }
+                                        ) {
+                                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("إنشاء حساب مستخدم جديد")
+                                            Text("دعوة جهة اتصال")
                                         }
                                     }
                                 }
@@ -1118,6 +1176,7 @@ fun ConnectScreen(
             }
         }
         }
+    }
     }
 }
 

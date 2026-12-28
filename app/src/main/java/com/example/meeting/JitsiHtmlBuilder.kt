@@ -1,5 +1,7 @@
 package com.example.meeting
 
+import android.net.Uri
+
 enum class VideoQualityPreset(val labelAr: String, val maxResolution: Int, val audioOnly: Boolean) {
     HD("جودة فائقة HD", 720, false),
     DATA_SAVER("توفير البيانات", 360, false),
@@ -69,6 +71,132 @@ object JitsiHtmlBuilder {
         val domains = OPEN_SERVER_PRESETS.map { it.domain }
         val idx = domains.indexOf(normalized)
         return if (idx >= 0) domains[(idx + 1) % domains.size] else DEFAULT_MEETING_SERVER_DOMAIN
+    }
+
+    /**
+     * Strips Android WebView markers ("; wv" and "Version/x.y") from the User-Agent string
+     * so WebRTC meeting servers recognize standard Chrome for Android and enable full camera/mic access.
+     */
+    fun sanitizeWebViewUserAgent(defaultUserAgent: String?): String {
+        val base = defaultUserAgent.orEmpty().trim()
+        if (base.isBlank()) {
+            return "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        }
+        return base
+            .replace("; wv)", ")")
+            .replace("; wv;", ";")
+            .replace(Regex("\\sVersion/\\d+(?:\\.\\d+)?\\s"), " ")
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
+    }
+
+    /**
+     * Builds a direct top-level HTTPS meeting URL with JSON-formatted hash parameters.
+     * Loading this URL directly via WebView.loadUrl() avoids nested-iframe Permissions-Policy
+     * blocks so hardware camera and microphone open reliably on all Android devices.
+     */
+    fun buildDirectRoomUrl(
+        jitsiRoomName: String,
+        displayName: String,
+        email: String = "",
+        startAudioMuted: Boolean = false,
+        startVideoMuted: Boolean = false,
+        qualityPreset: VideoQualityPreset = VideoQualityPreset.HD,
+        serverDomain: String = DEFAULT_MEETING_SERVER_DOMAIN
+    ): String {
+        val safeDomain = normalizeMeetingDomain(serverDomain)
+        val safeRoom = jitsiRoomName.trim().replace(Regex("[^A-Za-z0-9_-]"), "").ifBlank { "LiqaaRoom" }
+        val effectiveVideoMuted = startVideoMuted || qualityPreset.audioOnly
+        val cleanDisplayName = displayName.trim().ifBlank { "مستخدم مَدَى سَدْف" }.replace("\"", "")
+        val cleanEmail = email.trim().replace("\"", "")
+
+        val params = mutableListOf(
+            "config.prejoinPageEnabled=false",
+            "config.prejoinConfig.enabled=false",
+            "config.disableDeepLinking=true",
+            "config.enableWelcomePage=false",
+            "config.disableInitialGUM=false",
+            "config.startWithAudioMuted=$startAudioMuted",
+            "config.startWithVideoMuted=$effectiveVideoMuted",
+            "config.startAudioOnly=${qualityPreset.audioOnly}",
+            "config.resolution=${qualityPreset.maxResolution}",
+            "config.channelLastN=8",
+            "config.disableAP=false",
+            "config.enableNoAudioDetection=true",
+            "config.enableNoisyMicDetection=true",
+            "interfaceConfig.MOBILE_APP_PROMO=false",
+            "interfaceConfig.SHOW_JITSI_WATERMARK=false",
+            "interfaceConfig.SHOW_WATERMARK_FOR_GUESTS=false",
+            "userInfo.displayName=%22${Uri.encode(cleanDisplayName)}%22"
+        )
+        if (cleanEmail.isNotBlank()) {
+            params.add("userInfo.email=%22${Uri.encode(cleanEmail)}%22")
+        }
+        return "https://$safeDomain/$safeRoom#${params.joinToString("&")}"
+    }
+
+    /**
+     * Builds JavaScript to control the live top-level meeting page (toggleAudio, toggleVideo, etc.)
+     * using window.APP.conference with DOM button fallbacks.
+     */
+    fun buildDirectControlJs(command: String, argument: String? = null): String {
+        val safeArg = argument?.let { escapeJs(it) } ?: ""
+        return when (command) {
+            "toggleAudio" -> """
+                (function(){
+                  try {
+                    if (window.APP && APP.conference && APP.conference.toggleAudioMuted) {
+                      APP.conference.toggleAudioMuted(); return 'ok';
+                    }
+                    var btn = document.querySelector('[aria-label*="microphone" i],[aria-label*="mute" i],[aria-label*="الميكروفون"],[aria-label*="كتم"],[data-testid="toolbox-audio"]');
+                    if (btn) { btn.click(); return 'clicked'; }
+                  } catch(e) {}
+                  return 'noop';
+                })();
+            """.trimIndent()
+            "toggleVideo" -> """
+                (function(){
+                  try {
+                    if (window.APP && APP.conference && APP.conference.toggleVideoMuted) {
+                      APP.conference.toggleVideoMuted(); return 'ok';
+                    }
+                    var btn = document.querySelector('[aria-label*="camera" i],[aria-label*="video" i],[aria-label*="الكاميرا"],[aria-label*="الفيديو"],[data-testid="toolbox-video"]');
+                    if (btn) { btn.click(); return 'clicked'; }
+                  } catch(e) {}
+                  return 'noop';
+                })();
+            """.trimIndent()
+            "toggleTileView" -> """
+                (function(){
+                  try {
+                    var btn = document.querySelector('[aria-label*="tile" i],[aria-label*="الشبكة"],[data-testid="toolbox-tileview"]');
+                    if (btn) { btn.click(); return 'clicked'; }
+                  } catch(e) {}
+                  return 'noop';
+                })();
+            """.trimIndent()
+            "sendChatMessage" -> """
+                (function(){
+                  try {
+                    if (window.APP && APP.conference && APP.conference.sendTextMessage) {
+                      APP.conference.sendTextMessage('$safeArg'); return 'ok';
+                    }
+                  } catch(e) {}
+                  return 'noop';
+                })();
+            """.trimIndent()
+            "password" -> """
+                (function(){
+                  try {
+                    if (window.APP && APP.conference && APP.conference.lockRoom) {
+                      APP.conference.lockRoom('$safeArg'); return 'ok';
+                    }
+                  } catch(e) {}
+                  return 'noop';
+                })();
+            """.trimIndent()
+            else -> "void(0);"
+        }
     }
 
     fun buildJitsiEmbedHtml(

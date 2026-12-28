@@ -690,7 +690,7 @@ fun GoogleAuthGateScreen(
                                     value = inviteCode,
                                     onValueChange = { inviteCode = it.uppercase() },
                                     label = { Text("رمز الدعوة (اختياري)") },
-                                    placeholder = { Text("LIQ-INV-XXXXXX") },
+                                    placeholder = { Text("MSF-INV-XXXXXX") },
                                     leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
@@ -857,7 +857,7 @@ fun GoogleAuthGateScreen(
                         value = roomCode,
                         onValueChange = { roomCode = it },
                         label = { Text("رمز الغرفة أو الرابط") },
-                        placeholder = { Text("LIQ-4821-ABC") },
+                        placeholder = { Text("MSF-4821-ABC") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )

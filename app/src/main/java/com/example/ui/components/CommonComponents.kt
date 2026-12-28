@@ -223,7 +223,7 @@ fun JoinMeetingDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "أدخل رمز الغرفة (مثل LIQ-4829-KMT) أو الصق رابط الاجتماع للانضمام المباشر.",
+                    "أدخل رمز الغرفة (مثل MSF-4829-KMT) أو الصق رابط الاجتماع للانضمام المباشر.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -231,7 +231,7 @@ fun JoinMeetingDialog(
                     value = roomInput,
                     onValueChange = { roomInput = it },
                     label = { Text("رمز الغرفة أو الرابط") },
-                    placeholder = { Text("LIQ-4829-KMT") },
+                    placeholder = { Text("MSF-4829-KMT") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()

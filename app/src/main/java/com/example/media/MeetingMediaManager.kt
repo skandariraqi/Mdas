@@ -54,7 +54,8 @@ class MeetingAudioSessionController(context: Context) {
             if (!acquired) {
                 previousMode = am.mode
             }
-            requestCommunicationFocus(am)
+            // Note: Do NOT grab exclusive AUDIOFOCUS_GAIN before Chromium WebView starts WebRTC,
+            // as OEM ROMs (EMUI/MagicOS/OneUI) can silence WebView's own AudioRecord capture.
             am.mode = AudioManager.MODE_IN_COMMUNICATION
             applySpeakerRouting(am, defaultSpeakerOn)
             acquired = true
@@ -66,6 +67,7 @@ class MeetingAudioSessionController(context: Context) {
         speakerEnabled = enabled
         val am = audioManager ?: return false
         return runCatching {
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
             applySpeakerRouting(am, enabled)
             true
         }.getOrDefault(false)

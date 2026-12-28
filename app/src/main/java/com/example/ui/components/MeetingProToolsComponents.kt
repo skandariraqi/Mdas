@@ -785,12 +785,14 @@ fun PostMeetingRecapDialog(
     onDismiss: () -> Unit,
     onShareReport: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val mins = recap.durationSeconds / 60
     val secs = recap.durationSeconds % 60
+    val att = recap.attendanceReport
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text("ملخص ما بعد الاجتماع", style = MaterialTheme.typography.titleLarge) },
+        title = { Text("ملخص البث وتقرير الحضور التلقائي", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -808,10 +810,57 @@ fun PostMeetingRecapDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         RecapRow("مدة الجلسة", "$mins دقيقة و $secs ثانية")
-                        RecapRow("عدد الحضور", "${recap.attendeeCount} مشارك")
+                        RecapRow("إجمالي الحضور", "${att?.totalParticipants ?: recap.attendeeCount} مشارك")
+                        if (att != null) {
+                            RecapRow("الذروة / متوسط البقاء", "${att.peakParticipants} • ${att.averageStayMinutes} د")
+                            RecapRow("حاضر / جزئي / غائب", "${att.presentCount} / ${att.partialCount} / ${att.absentCount}")
+                        }
                         RecapRow("رسائل الدردشة المحفوظة", "${recap.messagesCount} رسالة")
-                        RecapRow("استطلاعات الرأي", "${recap.pollsCount} استطلاع")
                         RecapRow("نقاط المحضر والمهام", "${recap.notesCount} (منجز: ${recap.completedActionsCount})")
+                    }
+                }
+                if (att != null) {
+                    Text(
+                        text = "تم حفظ تقرير الحضور تلقائياً في أرشيف «البث واللقاءات» ومكتبة القناة.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    val csvFile = com.example.meeting.AttendanceReportEngine.exportCsvFile(context, att)
+                                    com.example.media.LocalLibraryFileHelper.shareLocalFile(
+                                        context = context,
+                                        localPath = csvFile.absolutePath,
+                                        mimeType = "text/csv",
+                                        title = "تصدير تقرير الحضور CSV"
+                                    )
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("تصدير CSV", maxLines = 1, softWrap = false)
+                        }
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = {
+                                runCatching {
+                                    val pdfFile = com.example.meeting.AttendanceReportEngine.exportPdfFile(context, att)
+                                    com.example.media.LocalLibraryFileHelper.shareLocalFile(
+                                        context = context,
+                                        localPath = pdfFile.absolutePath,
+                                        mimeType = "application/pdf",
+                                        title = "تصدير تقرير الحضور PDF"
+                                    )
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("تصدير PDF", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }

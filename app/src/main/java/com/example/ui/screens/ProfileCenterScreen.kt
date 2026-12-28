@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
@@ -73,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AccentPalette
 import com.example.data.local.ActiveSessionEntity
@@ -113,6 +115,7 @@ fun ProfileCenterScreen(
         avatarColorIndex: Int
     ) -> Unit,
     onUpdatePrivacy: (phone: String, lastSeen: String, calls: String, groups: String) -> Unit,
+    onUpdateMessagingAndStoriesPrivacy: (messages: String, stories: String) -> Unit = { _, _ -> },
     onUpdateTwoStep: (Boolean, String) -> Unit,
     onRegenerateFingerprint: () -> Unit,
     onSetAppLockPin: (String) -> Unit,
@@ -137,6 +140,7 @@ fun ProfileCenterScreen(
     blockedUsers: List<BlockedUserEntity> = emptyList(),
     onUnblockUser: (Long) -> Unit = {},
     onSignOut: () -> Unit = {},
+    onOpenAdminConsole: (() -> Unit)? = null,
     onMessage: (String) -> Unit
 ) {
     if (!isEmbeddedTab) {
@@ -363,7 +367,15 @@ fun ProfileCenterScreen(
                             Tab(
                                 selected = selectedTab == index,
                                 onClick = { selectedTab = index },
-                                text = { Text(title, fontWeight = FontWeight.SemiBold) },
+                                text = {
+                                    Text(
+                                        text = title,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag("profile_tab_$index")
                             )
                         }
@@ -379,7 +391,8 @@ fun ProfileCenterScreen(
                             onUnblockUser = onUnblockUser,
                             onSignOut = onSignOut,
                             onEditProfile = { showEditDialog = true },
-                            onOpenWebInstallPortal = onOpenWebInstallPortal
+                            onOpenWebInstallPortal = onOpenWebInstallPortal,
+                            onOpenAdminConsole = if (user.role == "مدير") onOpenAdminConsole else null
                         )
 
                         1 -> SecurityPrivacyTabContent(
@@ -394,6 +407,7 @@ fun ProfileCenterScreen(
                             onRegenerateFingerprint = onRegenerateFingerprint,
                             onUpdateTwoStep = onUpdateTwoStep,
                             onUpdatePrivacy = onUpdatePrivacy,
+                            onUpdateMessagingAndStoriesPrivacy = onUpdateMessagingAndStoriesPrivacy,
                             onTerminateSession = onTerminateSession,
                             onTerminateOtherSessions = onTerminateOtherSessions,
                             onDeleteAccountPermanently = onDeleteAccountPermanently,
@@ -470,12 +484,18 @@ private fun ProfileMetricBox(label: String, value: String, modifier: Modifier = 
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -488,7 +508,8 @@ private fun ProfilePersonalTabContent(
     onUnblockUser: (Long) -> Unit,
     onSignOut: () -> Unit,
     onEditProfile: () -> Unit,
-    onOpenWebInstallPortal: () -> Unit
+    onOpenWebInstallPortal: () -> Unit,
+    onOpenAdminConsole: (() -> Unit)? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Account Details & Custom Label Card
@@ -579,6 +600,55 @@ private fun ProfilePersonalTabContent(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("فتح دليل التثبيت والرابط المباشر")
+                }
+            }
+        }
+
+        // Isolated General Admin Console Entry (Visible ONLY for General Admin inside Profile/Settings)
+        if (onOpenAdminConsole != null && user.role == "مدير") {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier.testTag("isolated_admin_console_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.AdminPanelSettings,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "لوحة الإدارة المستقلة (المدير العام فقط)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "إدارة الحسابات، تعيين الأدوار والصلاحيات، سياسات المنصة، القنوات، التعميمات الرسمية، وسجل التدقيق في مساحة معزولة تماماً.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onOpenAdminConsole,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("open_isolated_admin_console_button")
+                    ) {
+                        Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("فتح لوحة إدارة المنصة", maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }

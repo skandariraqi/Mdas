@@ -275,7 +275,7 @@ data class CloudChannel(
         "privateChannel" to privateChannel,
         "broadcastOnly" to broadcastOnly,
         "slowModeSeconds" to slowModeSeconds.coerceIn(0, 3600),
-        "inviteCode" to inviteCode.take(64).ifBlank { "LIQ-CHN-001" },
+        "inviteCode" to inviteCode.take(64).ifBlank { "MSF-CHN-001" },
         "createdBy" to createdBy.take(120).ifBlank { "مستخدم مَدَى سَدْف" },
         "memberUids" to memberUids.distinct().take(100).ifEmpty { listOf(ownerUid) },
         "createdAt" to FieldValue.serverTimestamp(),

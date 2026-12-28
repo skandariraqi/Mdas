@@ -476,7 +476,7 @@ fun WebAppPortalScreen(
                             WebFeatureRow("حزمة الويب الرسمية (index.html + manifest.webmanifest + sw.js + apple-touch-icon.png + icon-512.png) جاهزة للرفع مباشرة على Firebase Hosting أو Cloudflare Pages أو Vercel بنطاقك الرسمي.")
                             WebFeatureRow("واجهة عربية متجاوبة RTL كاملة قابلة للتثبيت على iPhone و iPad و Windows و Mac.")
                             WebFeatureRow("الرسائل الخاصة، المتابعة، الاتصال الصوتي والفيديو المباشر، والقنوات والمكتبة.")
-                            WebFeatureRow("دعم كامل للغرف المرئية المباشرة مع روابط الغرف الفورية (?room=LIQ-XXXX).")
+                            WebFeatureRow("دعم كامل للغرف المرئية المباشرة مع روابط الغرف الفورية (?room=MSF-XXXX).")
                             WebFeatureRow("أمان نقل مشفر بالكامل عبر HTTPS فقط بدون أي منافذ محلية مفتوحة.")
                             if (isAdmin) {
                                 OutlinedButton(

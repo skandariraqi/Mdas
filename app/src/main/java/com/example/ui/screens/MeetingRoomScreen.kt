@@ -7,9 +7,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.webkit.JavascriptInterface
+import android.view.View
+import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -65,6 +68,7 @@ import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Poll
 import androidx.compose.material.icons.filled.PresentToAll
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.StopCircle
@@ -78,6 +82,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -200,7 +205,16 @@ fun MeetingRoomScreen(
     onUpdatePasscode: (String) -> Unit,
     onEnterPipMode: () -> Unit,
     onLeaveMeeting: () -> Unit,
-    onMessage: (String) -> Unit
+    onMessage: (String) -> Unit,
+    isStageBroadcastMode: Boolean = false,
+    isLocalOnStage: Boolean = true,
+    quickCheckSecondsRemaining: Int = 0,
+    hasConfirmedQuickCheck: Boolean = false,
+    onPromoteToStage: (String) -> Unit = {},
+    onDemoteToAudience: (String) -> Unit = {},
+    onMuteAllAudience: () -> Unit = {},
+    onLaunchQuickAttendanceCheck: () -> Unit = {},
+    onConfirmQuickAttendance: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
@@ -211,6 +225,7 @@ fun MeetingRoomScreen(
     var showProToolsSheet by remember { mutableStateOf(false) }
     var showScreenShareDialog by remember { mutableStateOf(false) }
     var showServerSwitcherDialog by remember { mutableStateOf(false) }
+    var webReloadNonce by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     val isAudioOnlyCall = preJoinConfig.qualityPreset.audioOnly ||
@@ -299,9 +314,10 @@ fun MeetingRoomScreen(
         }
     }
 
-    DisposableEffect(effectiveJitsiRoomName, activeServerDomain) {
+    DisposableEffect(effectiveJitsiRoomName, activeServerDomain, webReloadNonce) {
         onDispose {
             webViewRef?.apply {
+                stopLoading()
                 loadUrl("about:blank")
                 destroy()
             }
@@ -310,13 +326,13 @@ fun MeetingRoomScreen(
     }
 
     fun sendJitsiCommand(command: String, argument: String? = null) {
-        val js = if (argument != null) {
-            val escaped = argument.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")
-            "window.liqaaCommand('$command', '$escaped');"
-        } else {
-            "window.liqaaCommand('$command');"
-        }
+        val js = JitsiHtmlBuilder.buildDirectControlJs(command, argument)
         webViewRef?.evaluateJavascript(js, null)
+        when (command) {
+            "toggleAudio" -> onAudioMuteChanged(!isAudioMuted)
+            "toggleVideo" -> onVideoMuteChanged(!isVideoMuted)
+            "toggleTileView" -> onTileViewChanged(!isTileView)
+        }
     }
 
     fun handleToggleRecording() {
@@ -564,6 +580,176 @@ fun MeetingRoomScreen(
                 }
             }
 
+            val canModerateStage = remember(currentUser, meeting) {
+                currentUser?.role in listOf("مدير", "مشرف", "مدرب") ||
+                    (currentUser != null && currentUser.fullName == meeting.hostName)
+            }
+            val stageSpeakersCount = remember(attendees) { attendees.count { it.isOnStage } }
+            val audienceCount = remember(attendees) { attendees.count { !it.isOnStage } }
+            val raisedHandsCount = remember(attendees) { attendees.count { it.isHandRaised } }
+
+            if (isStageBroadcastMode) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("stage_broadcast_status_strip")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                color = if (isLocalOnStage) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                },
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isLocalOnStage) "المسرح" else "مستمع بصمت",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isLocalOnStage) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Text(
+                                text = "المسرح: $stageSpeakersCount • المستمعون: $audienceCount" +
+                                    if (raisedHandsCount > 0) " • طلبات: $raisedHandsCount" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (canModerateStage) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        onMuteAllAudience()
+                                        sendJitsiCommand("muteEveryone")
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.testTag("stage_mute_all_button")
+                                ) {
+                                    Text(
+                                        text = "كتم الجميع",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                TextButton(
+                                    onClick = onLaunchQuickAttendanceCheck,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.testTag("launch_quick_attendance_button")
+                                ) {
+                                    Text(
+                                        text = "حضور 30ث",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        } else {
+                            TextButton(
+                                onClick = onToggleHandRaised,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("audience_request_speak_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.PanTool,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isHandRaised) "إلغاء الطلب" else "طلب التحدث",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (quickCheckSecondsRemaining > 0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quick_attendance_check_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "تأكيد حضور سريع — متبقي $quickCheckSecondsRemaining ثانية",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (hasConfirmedQuickCheck) {
+                                    "تم توثيق حضورك وتفاعلك بنجاح في تقرير الجلسة."
+                                } else {
+                                    "اضغط لتأكيد وجودك الفعلي في البث الآن."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onConfirmQuickAttendance,
+                            enabled = !hasConfirmedQuickCheck,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("confirm_quick_attendance_button")
+                        ) {
+                            Text(
+                                text = if (hasConfirmedQuickCheck) "تم التأكيد ✓" else "أنا حاضر ✓",
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+
             // Main Workspace: Live Slides/Book Presenter + Jitsi IFrame + Responsive 5-Tab Sidebar
             BoxWithConstraints(
                 modifier = Modifier
@@ -621,29 +807,30 @@ fun MeetingRoomScreen(
                                     onContinueAnyway = { proceedWithoutPermissions = true }
                                 )
                             } else {
-                                key(effectiveJitsiRoomName, activeServerDomain) {
+                                key(effectiveJitsiRoomName, activeServerDomain, webReloadNonce) {
                                     JitsiWebViewContainer(
                                         jitsiRoomName = effectiveJitsiRoomName,
                                         serverDomain = activeServerDomain,
                                         displayName = preJoinConfig.displayName.ifBlank { currentUser?.fullName ?: "مستخدم مَدَى سَدْف" },
                                         email = currentUser?.email ?: "",
-                                        isDarkMode = isDarkMode,
                                         preJoinConfig = preJoinConfig,
-                                        roomPasscode = meeting.passcode,
                                         onWebViewReady = { webViewRef = it },
-                                        onParticipantJoined = onParticipantJoined,
-                                        onParticipantLeft = onParticipantLeft,
-                                        onIncomingMessage = onIncomingMessage,
-                                        onAudioMuteChanged = onAudioMuteChanged,
-                                        onVideoMuteChanged = onVideoMuteChanged,
-                                        onScreenShareChanged = onScreenShareChanged,
-                                        onTileViewChanged = onTileViewChanged,
                                         onSwitchServerRequested = {
                                             val next = JitsiHtmlBuilder.nextFallbackDomain(activeServerDomain)
                                             onChangeMeetingServer(next)
                                             onMessage("جاري التبديل إلى الخادم البديل: $next")
                                         },
-                                        onReadyToClose = onLeaveMeeting
+                                        onRetryReload = {
+                                            webReloadNonce += 1
+                                        },
+                                        onOpenInBrowser = { url ->
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            }.onFailure {
+                                                onMessage("تعذر فتح المتصفح الخارجي")
+                                            }
+                                        },
+                                        onMessage = onMessage
                                     )
                                 }
                             }
@@ -708,6 +895,15 @@ fun MeetingRoomScreen(
                                 onPresentLibraryFile(file)
                                 sendJitsiCommand("sendChatMessage", "تم بدء عرض الملف: ${file.title}")
                             },
+                            isStageBroadcastMode = isStageBroadcastMode,
+                            canModerateStage = canModerateStage,
+                            onPromoteToStage = onPromoteToStage,
+                            onDemoteToAudience = onDemoteToAudience,
+                            onMuteAllAudience = {
+                                onMuteAllAudience()
+                                sendJitsiCommand("muteEveryone")
+                            },
+                            onLaunchQuickAttendanceCheck = onLaunchQuickAttendanceCheck,
                             modifier = Modifier
                                 .width(355.dp)
                                 .fillMaxHeight()
@@ -765,6 +961,15 @@ fun MeetingRoomScreen(
                                 onPresentLibraryFile(file)
                                 sendJitsiCommand("sendChatMessage", "تم بدء عرض الملف: ${file.title}")
                             },
+                            isStageBroadcastMode = isStageBroadcastMode,
+                            canModerateStage = canModerateStage,
+                            onPromoteToStage = onPromoteToStage,
+                            onDemoteToAudience = onDemoteToAudience,
+                            onMuteAllAudience = {
+                                onMuteAllAudience()
+                                sendJitsiCommand("muteEveryone")
+                            },
+                            onLaunchQuickAttendanceCheck = onLaunchQuickAttendanceCheck,
                             modifier = Modifier
                                 .fillMaxWidth(0.92f)
                                 .fillMaxHeight()
@@ -974,6 +1179,43 @@ fun MeetingRoomScreen(
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = {
+                            showServerSwitcherDialog = false
+                            webReloadNonce += 1
+                            onMessage("جاري إعادة تهيئة الكاميرا والميكروفون والاتصال...")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("إعادة تهيئة الكاميرا والميكروفون")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showServerSwitcherDialog = false
+                            val directUrl = JitsiHtmlBuilder.buildDirectRoomUrl(
+                                jitsiRoomName = effectiveJitsiRoomName,
+                                displayName = preJoinConfig.displayName.ifBlank { currentUser?.fullName ?: "مستخدم مَدَى سَدْف" },
+                                email = currentUser?.email ?: "",
+                                startAudioMuted = preJoinConfig.startAudioMuted,
+                                startVideoMuted = preJoinConfig.startVideoMuted,
+                                qualityPreset = preJoinConfig.qualityPreset,
+                                serverDomain = activeServerDomain
+                            )
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(directUrl)))
+                            }.onFailure {
+                                onMessage("تعذر فتح المتصفح الخارجي")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("فتح الغرفة مباشرة في متصفح Chrome")
+                    }
                 }
             },
             confirmButton = {},
@@ -1042,92 +1284,229 @@ private fun JitsiWebViewContainer(
     serverDomain: String,
     displayName: String,
     email: String,
-    isDarkMode: Boolean,
     preJoinConfig: PreJoinConfig,
-    roomPasscode: String,
     onWebViewReady: (WebView) -> Unit,
-    onParticipantJoined: (String, String) -> Unit,
-    onParticipantLeft: (String) -> Unit,
-    onIncomingMessage: (String, String) -> Unit,
-    onAudioMuteChanged: (Boolean) -> Unit,
-    onVideoMuteChanged: (Boolean) -> Unit,
-    onScreenShareChanged: (Boolean) -> Unit,
-    onTileViewChanged: (Boolean) -> Unit,
     onSwitchServerRequested: () -> Unit,
-    onReadyToClose: () -> Unit
+    onRetryReload: () -> Unit,
+    onOpenInBrowser: (String) -> Unit,
+    onMessage: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val normalizedDomain = remember(serverDomain) { JitsiHtmlBuilder.normalizeMeetingDomain(serverDomain) }
-    val htmlContent = remember(jitsiRoomName, normalizedDomain, displayName, email, isDarkMode, preJoinConfig, roomPasscode) {
-        JitsiHtmlBuilder.buildJitsiEmbedHtml(
+    val directRoomUrl = remember(jitsiRoomName, normalizedDomain, displayName, email, preJoinConfig) {
+        JitsiHtmlBuilder.buildDirectRoomUrl(
             jitsiRoomName = jitsiRoomName,
             displayName = displayName,
             email = email,
-            isDarkMode = isDarkMode,
             startAudioMuted = preJoinConfig.startAudioMuted,
             startVideoMuted = preJoinConfig.startVideoMuted,
             qualityPreset = preJoinConfig.qualityPreset,
-            roomPasscode = roomPasscode,
             serverDomain = normalizedDomain
         )
     }
 
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx ->
-            WebView(ctx).apply {
-                keepScreenOn = true
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = false
-                settings.cacheMode = WebSettings.LOAD_DEFAULT
-                settings.javaScriptCanOpenWindowsAutomatically = true
-                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.allowFileAccess = false
+    var loadProgress by remember(directRoomUrl) { mutableIntStateOf(0) }
+    var loadErrorMessage by remember(directRoomUrl) { mutableStateOf<String?>(null) }
+    var pendingPermissionRequest by remember { mutableStateOf<PermissionRequest?>(null) }
 
-                webViewClient = WebViewClient()
-                webChromeClient = object : WebChromeClient() {
-                    override fun onPermissionRequest(request: PermissionRequest?) {
-                        val req = request ?: return
-                        mainHandler.post {
-                            val originScheme = req.origin?.scheme
-                            val isTrustedHttps = originScheme.isNullOrBlank() || originScheme.equals("https", ignoreCase = true)
-                            if (!isTrustedHttps) {
-                                req.deny()
-                                return@post
+    fun grantAllowedResources(req: PermissionRequest) {
+        val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val hasCam = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val allowed = req.resources.filter { res ->
+            when (res) {
+                PermissionRequest.RESOURCE_AUDIO_CAPTURE -> hasMic
+                PermissionRequest.RESOURCE_VIDEO_CAPTURE -> hasCam
+                PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> true
+                else -> false
+            }
+        }.toTypedArray()
+        runCatching {
+            if (allowed.isNotEmpty()) req.grant(allowed) else req.deny()
+        }
+    }
+
+    val onDemandPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        val pending = pendingPermissionRequest
+        pendingPermissionRequest = null
+        if (pending != null) {
+            grantAllowedResources(pending)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    keepScreenOn = true
+                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    @Suppress("DEPRECATION")
+                    settings.databaseEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.cacheMode = WebSettings.LOAD_DEFAULT
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.javaScriptCanOpenWindowsAutomatically = false
+                    settings.setSupportMultipleWindows(false)
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = true
+                    // Critical: Strip "; wv" so Jitsi Meet recognizes full Chrome for Android WebRTC support
+                    settings.userAgentString = JitsiHtmlBuilder.sanitizeWebViewUserAgent(settings.userAgentString)
+
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): Boolean {
+                            val uri = request?.url ?: return false
+                            val scheme = uri.scheme?.lowercase().orEmpty()
+                            // Block mobile deep-link hijacks (intent://, org.jitsi.meet://, market://)
+                            if (scheme != "https" && scheme != "http") {
+                                return true
                             }
-                            val hasMic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                            val hasCam = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                            val allowed = req.resources.filter { res ->
-                                (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && hasMic) ||
-                                    (res == PermissionRequest.RESOURCE_VIDEO_CAPTURE && hasCam)
-                            }.toTypedArray()
-                            if (allowed.isNotEmpty()) req.grant(allowed) else req.deny()
+                            return false
+                        }
+
+                        override fun onReceivedError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            error: WebResourceError?
+                        ) {
+                            if (request?.isForMainFrame == true) {
+                                mainHandler.post {
+                                    loadErrorMessage = "تعذر الاتصال بخادم البث ($normalizedDomain). تحقق من الإنترنت أو بدّل الخادم."
+                                }
+                            }
                         }
                     }
+
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                            mainHandler.post {
+                                loadProgress = newProgress
+                            }
+                        }
+
+                        override fun onPermissionRequest(request: PermissionRequest?) {
+                            val req = request ?: return
+                            mainHandler.post {
+                                val originScheme = req.origin?.scheme
+                                val isTrustedHttps = originScheme.isNullOrBlank() || originScheme.equals("https", ignoreCase = true)
+                                if (!isTrustedHttps) {
+                                    runCatching { req.deny() }
+                                    return@post
+                                }
+                                val wantsAudio = PermissionRequest.RESOURCE_AUDIO_CAPTURE in req.resources
+                                val wantsVideo = PermissionRequest.RESOURCE_VIDEO_CAPTURE in req.resources
+                                val hasMic = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                val hasCam = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+                                val missingPerms = buildList {
+                                    if (wantsAudio && !hasMic) add(Manifest.permission.RECORD_AUDIO)
+                                    if (wantsVideo && !hasCam) add(Manifest.permission.CAMERA)
+                                }
+                                if (missingPerms.isNotEmpty()) {
+                                    pendingPermissionRequest?.let { old -> runCatching { old.deny() } }
+                                    pendingPermissionRequest = req
+                                    onDemandPermissionLauncher.launch(missingPerms.toTypedArray())
+                                    onMessage("يرجى الموافقة على إذن الكاميرا أو الميكروفون لتفعيل البث")
+                                } else {
+                                    grantAllowedResources(req)
+                                }
+                            }
+                        }
+
+                        override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+                            mainHandler.post {
+                                if (pendingPermissionRequest == request) {
+                                    pendingPermissionRequest = null
+                                }
+                            }
+                        }
+                    }
+
+                    loadUrl(directRoomUrl)
+                    onWebViewReady(this)
                 }
+            }
+        )
 
-                addJavascriptInterface(
-                    object {
-                        @JavascriptInterface fun onConferenceJoined(name: String) {}
-                        @JavascriptInterface fun onParticipantJoined(id: String, name: String) { mainHandler.post { onParticipantJoined(id, name) } }
-                        @JavascriptInterface fun onParticipantLeft(id: String) { mainHandler.post { onParticipantLeft(id) } }
-                        @JavascriptInterface fun onIncomingMessage(sender: String, msg: String) { mainHandler.post { onIncomingMessage(sender, msg) } }
-                        @JavascriptInterface fun onAudioMuteChanged(muted: Boolean) { mainHandler.post { onAudioMuteChanged(muted) } }
-                        @JavascriptInterface fun onVideoMuteChanged(muted: Boolean) { mainHandler.post { onVideoMuteChanged(muted) } }
-                        @JavascriptInterface fun onScreenShareChanged(sharing: Boolean) { mainHandler.post { onScreenShareChanged(sharing) } }
-                        @JavascriptInterface fun onTileViewChanged(enabled: Boolean) { mainHandler.post { onTileViewChanged(enabled) } }
-                        @JavascriptInterface fun onSwitchServerRequested() { mainHandler.post { onSwitchServerRequested() } }
-                        @JavascriptInterface fun onReadyToClose() { mainHandler.post { onReadyToClose() } }
-                    },
-                    "LiqaaBridge"
-                )
-
-                loadDataWithBaseURL("https://$normalizedDomain/", htmlContent, "text/html", "UTF-8", null)
-                onWebViewReady(this)
+        if (loadProgress in 1..85 && loadErrorMessage == null) {
+            Surface(
+                color = Color(0xCC0A1412),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.2.dp,
+                        color = Color(0xFF56DFC4)
+                    )
+                    Text(
+                        text = "جاري تجهيز الكاميرا والميكروفون عبر $normalizedDomain ($loadProgress%)...",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
             }
         }
-    )
+
+        val errMsg = loadErrorMessage
+        if (errMsg != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xF20A1412))
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Dns,
+                    contentDescription = null,
+                    tint = Color(0xFF56DFC4),
+                    modifier = Modifier.size(48.dp)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = errMsg,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = onRetryReload) {
+                        Text("إعادة المحاولة")
+                    }
+                    OutlinedButton(onClick = onSwitchServerRequested) {
+                        Text("تبديل الخادم", color = Color.White)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = { onOpenInBrowser(directRoomUrl) }) {
+                    Text("فتح الغرفة في متصفح Chrome", color = Color(0xFF56DFC4))
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1156,6 +1535,12 @@ private fun MeetingSidebarPanel(
     onExportMinutes: () -> Unit,
     onPickFileToPresent: () -> Unit,
     onPresentExistingFile: (LibraryFileEntity) -> Unit,
+    isStageBroadcastMode: Boolean = false,
+    canModerateStage: Boolean = false,
+    onPromoteToStage: (String) -> Unit = {},
+    onDemoteToAudience: (String) -> Unit = {},
+    onMuteAllAudience: () -> Unit = {},
+    onLaunchQuickAttendanceCheck: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1183,9 +1568,11 @@ private fun MeetingSidebarPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "مساحة التفاعل والمكتبة",
+                    text = if (isStageBroadcastMode) "إدارة المسرح والتفاعل" else "مساحة التفاعل والمكتبة",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (showCloseButton) {
                     IconButton(onClick = onClose) {
@@ -1201,31 +1588,31 @@ private fun MeetingSidebarPanel(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { onSelectTab(0) },
-                    text = { Text("الدردشة (${messages.size})") },
+                    text = { Text("الدردشة (${messages.size})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     icon = { Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { onSelectTab(1) },
-                    text = { Text("الحضور (${attendees.size})") },
+                    text = { Text("الحضور (${attendees.size})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     icon = { Icon(Icons.Default.Group, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 )
                 Tab(
                     selected = selectedTab == 2,
                     onClick = { onSelectTab(2) },
-                    text = { Text("التفاعل") },
+                    text = { Text("الأسئلة Q&A (${questions.size})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     icon = { Icon(Icons.Default.Poll, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 )
                 Tab(
                     selected = selectedTab == 3,
                     onClick = { onSelectTab(3) },
-                    text = { Text("المحضر") },
+                    text = { Text("المحضر", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     icon = { Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 )
                 Tab(
                     selected = selectedTab == 4,
                     onClick = { onSelectTab(4) },
-                    text = { Text("الشرائح والملفات (${libraryFiles.size})") },
+                    text = { Text("الملفات (${libraryFiles.size})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     icon = { Icon(Icons.Default.FolderShared, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 )
             }
@@ -1312,6 +1699,12 @@ private fun MeetingSidebarPanel(
                 }
 
                 1 -> {
+                    val handRaiseQueue = remember(attendees) {
+                        attendees.filter { it.isHandRaised }.sortedBy { it.handRaisedAtMillis }
+                    }
+                    val stageSpeakers = remember(attendees) { attendees.filter { it.isOnStage } }
+                    val audienceMembers = remember(attendees) { attendees.filter { !it.isOnStage } }
+
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
@@ -1320,74 +1713,144 @@ private fun MeetingSidebarPanel(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
-                            OutlinedButton(
-                                onClick = onCopyInvite,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("نسخ رابط دعوة للحضور")
-                            }
-                        }
-                        items(attendees, key = { it.id }) { attendee ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = onCopyInvite,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("نسخ رابط دعوة للحضور", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                if (canModerateStage) {
                                     Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        UserAvatarBadge(
-                                            name = attendee.displayName,
-                                            colorIndex = attendee.id.hashCode().let { if (it < 0) -it else it },
-                                            size = 38.dp
-                                        )
-                                        Column {
-                                            Text(
-                                                text = attendee.displayName,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = attendee.roleLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                        OutlinedButton(
+                                            onClick = onMuteAllAudience,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("sidebar_mute_all_button")
+                                        ) {
+                                            Icon(Icons.Default.MicOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("كتم الجميع", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Button(
+                                            onClick = onLaunchQuickAttendanceCheck,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("sidebar_quick_attendance_button")
+                                        ) {
+                                            Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("تحقق 30ث", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        if (attendee.isHandRaised) {
+                                }
+                            }
+                        }
+
+                        if (handRaiseQueue.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "قائمة طلبات التحدث المرتبة (${handRaiseQueue.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                            items(handRaiseQueue, key = { "hand_${it.id}" }) { attendee ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
                                             Icon(
                                                 Icons.Default.PanTool,
                                                 contentDescription = "رفع اليد",
                                                 tint = MaterialTheme.colorScheme.secondary,
                                                 modifier = Modifier.size(18.dp)
                                             )
+                                            Column {
+                                                Text(
+                                                    text = attendee.displayName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "يطلب الصعود للمسرح",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
-                                        Icon(
-                                            imageVector = if (attendee.isAudioMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                                            contentDescription = null,
-                                            tint = if (attendee.isAudioMuted) LiveRed else MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Icon(
-                                            imageVector = if (attendee.isVideoMuted) Icons.Default.VideocamOff else Icons.Default.Videocam,
-                                            contentDescription = null,
-                                            tint = if (attendee.isVideoMuted) LiveRed else MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        if (canModerateStage && !attendee.isOnStage) {
+                                            Button(
+                                                onClick = { onPromoteToStage(attendee.id) },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Text("تصعيد", maxLines = 1, softWrap = false)
+                                            }
+                                        }
                                     }
                                 }
+                            }
+                        }
+
+                        if (stageSpeakers.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "على المسرح — المتحدثون (${stageSpeakers.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            items(stageSpeakers, key = { "stage_${it.id}" }) { attendee ->
+                                AttendeeStageRow(
+                                    attendee = attendee,
+                                    canModerateStage = canModerateStage,
+                                    isStageBroadcastMode = isStageBroadcastMode,
+                                    onPromoteToStage = onPromoteToStage,
+                                    onDemoteToAudience = onDemoteToAudience
+                                )
+                            }
+                        }
+
+                        if (audienceMembers.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "المستمعون (${audienceMembers.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            items(audienceMembers, key = { "aud_${it.id}" }) { attendee ->
+                                AttendeeStageRow(
+                                    attendee = attendee,
+                                    canModerateStage = canModerateStage,
+                                    isStageBroadcastMode = isStageBroadcastMode,
+                                    onPromoteToStage = onPromoteToStage,
+                                    onDemoteToAudience = onDemoteToAudience
+                                )
                             }
                         }
                     }
@@ -1507,3 +1970,102 @@ private fun MeetingSidebarPanel(
         }
     }
 }
+
+@Composable
+private fun AttendeeStageRow(
+    attendee: AttendeeUiModel,
+    canModerateStage: Boolean,
+    isStageBroadcastMode: Boolean,
+    onPromoteToStage: (String) -> Unit,
+    onDemoteToAudience: (String) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                UserAvatarBadge(
+                    name = attendee.displayName,
+                    colorIndex = attendee.id.hashCode().let { if (it < 0) -it else it },
+                    size = 38.dp
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = attendee.displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (isStageBroadcastMode) {
+                            "${attendee.roleLabel} • ${if (attendee.isOnStage) "المسرح" else "مستمع"}"
+                        } else {
+                            attendee.roleLabel
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (canModerateStage && isStageBroadcastMode && attendee.id != "local") {
+                    if (attendee.isOnStage) {
+                        TextButton(
+                            onClick = { onDemoteToAudience(attendee.id) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text("إنزال", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                        }
+                    } else {
+                        TextButton(
+                            onClick = { onPromoteToStage(attendee.id) },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text("تصعيد", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+                if (attendee.isHandRaised) {
+                    Icon(
+                        Icons.Default.PanTool,
+                        contentDescription = "رفع اليد",
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Icon(
+                    imageVector = if (attendee.isAudioMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                    contentDescription = null,
+                    tint = if (attendee.isAudioMuted) LiveRed else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Icon(
+                    imageVector = if (attendee.isVideoMuted) Icons.Default.VideocamOff else Icons.Default.Videocam,
+                    contentDescription = null,
+                    tint = if (attendee.isVideoMuted) LiveRed else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+

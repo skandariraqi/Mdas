@@ -258,7 +258,7 @@ fun AdminConsoleScreen(
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        text = { Text("نظرة عامة") },
+                        text = { Text("نظرة عامة", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                         icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
                     Tab(
@@ -266,8 +266,11 @@ fun AdminConsoleScreen(
                         onClick = { selectedTab = 1 },
                         text = {
                             Text(
-                                if (pendingUsers.isNotEmpty()) "الحسابات (${users.size} • ${pendingUsers.size} طلب)"
-                                else "الحسابات (${users.size})"
+                                text = if (pendingUsers.isNotEmpty()) "الحسابات (${users.size} • ${pendingUsers.size})"
+                                else "الحسابات (${users.size})",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
                         icon = { Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -275,25 +278,25 @@ fun AdminConsoleScreen(
                     Tab(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        text = { Text("الدعوات والسياسات") },
+                        text = { Text("الدعوات والسياسات", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                         icon = { Icon(Icons.Default.Policy, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
                     Tab(
                         selected = selectedTab == 3,
                         onClick = { selectedTab = 3 },
-                        text = { Text("القنوات والسجل") },
+                        text = { Text("القنوات والسجل", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                         icon = { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
                     Tab(
                         selected = selectedTab == 4,
                         onClick = { selectedTab = 4 },
-                        text = { Text("الإعلانات (${adCampaigns.size})") },
+                        text = { Text("الإعلانات (${adCampaigns.size})", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                         icon = { Icon(Icons.Default.Campaign, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
                     Tab(
                         selected = selectedTab == 5,
                         onClick = { selectedTab = 5 },
-                        text = { Text("الدعم والتبرع") },
+                        text = { Text("الدعم والتبرع", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                         icon = { Icon(Icons.Default.VolunteerActivism, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
                     Tab(
@@ -301,8 +304,10 @@ fun AdminConsoleScreen(
                         onClick = { selectedTab = 6 },
                         text = {
                             Text(
-                                if (pendingReportsCount > 0) "البلاغات ($pendingReportsCount)"
-                                else "البلاغات"
+                                text = if (pendingReportsCount > 0) "البلاغات ($pendingReportsCount)" else "البلاغات",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
                         icon = { Icon(Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -312,8 +317,10 @@ fun AdminConsoleScreen(
                         onClick = { selectedTab = 7 },
                         text = {
                             Text(
-                                if (openTicketsCount > 0) "تذاكر الدعم ($openTicketsCount)"
-                                else "تذاكر الدعم"
+                                text = if (openTicketsCount > 0) "تذاكر الدعم ($openTicketsCount)" else "تذاكر الدعم",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
                         icon = { Icon(Icons.Default.SupportAgent, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -337,6 +344,7 @@ fun AdminConsoleScreen(
                                     AdminStatCard(
                                         title = "المستخدمون النشطون",
                                         value = "$activeUsersCount / ${users.size}",
+                                        subtitle = if (pendingUsers.isNotEmpty()) "${pendingUsers.size} بانتظار التفعيل" else "جميع الحسابات مفعلة",
                                         icon = Icons.Default.People,
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -344,7 +352,8 @@ fun AdminConsoleScreen(
                                     )
                                     AdminStatCard(
                                         title = "الجلسات والاجتماعات",
-                                        value = "${meetings.size}",
+                                        value = "${meetings.size} جلسة",
+                                        subtitle = "${meetings.count { it.status == "جارٍ الآن" }} بث مباشر نشط",
                                         icon = Icons.Default.VideoCall,
                                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -360,7 +369,8 @@ fun AdminConsoleScreen(
                                 ) {
                                     AdminStatCard(
                                         title = "القنوات النشطة",
-                                        value = "${channels.size}",
+                                        value = "${channels.size} قناة",
+                                        subtitle = "${channels.count { it.spaceType == "قناة تدريس" }} مساحة تدريس",
                                         icon = Icons.Default.Forum,
                                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -368,7 +378,8 @@ fun AdminConsoleScreen(
                                     )
                                     AdminStatCard(
                                         title = "المكتبة والتسجيلات",
-                                        value = "${libraryFiles.size + recordings.size} (${LocalLibraryFileHelper.formatFileSize(totalStorageBytes)})",
+                                        value = "${libraryFiles.size + recordings.size} ملفاً",
+                                        subtitle = "الحجم: ${LocalLibraryFileHelper.formatFileSize(totalStorageBytes)}",
                                         icon = Icons.Default.FolderShared,
                                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -736,6 +747,14 @@ fun AdminConsoleScreen(
                                             checked = policies.allowGuestWebJoin,
                                             onCheckedChange = {
                                                 onUpdatePolicies(policies.copy(allowGuestWebJoin = it))
+                                            }
+                                        )
+                                        PolicyToggleRow(
+                                            title = "تصفية الروابط المزعجة في القنوات والمجموعات",
+                                            subtitle = "حماية المجموعات الكبيرة بمنع نشر الروابط الخارجية من غير المشرفين",
+                                            checked = policies.filterChannelSpamLinks,
+                                            onCheckedChange = {
+                                                onUpdatePolicies(policies.copy(filterChannelSpamLinks = it))
                                             }
                                         )
                                     }
@@ -1506,7 +1525,8 @@ private fun AdminStatCard(
     icon: ImageVector,
     containerColor: Color,
     contentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    subtitle: String? = null
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
@@ -1515,21 +1535,40 @@ private fun AdminStatCard(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentColor.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = contentColor.copy(alpha = 0.85f)
-            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

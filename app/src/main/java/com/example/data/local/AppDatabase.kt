@@ -33,9 +33,11 @@ import androidx.room.RoomDatabase
         PostCommentEntity::class,
         BlockedUserEntity::class,
         ContentReportEntity::class,
-        ChatThreadSettingEntity::class
+        ChatThreadSettingEntity::class,
+        AttendanceSessionEntity::class,
+        AttendanceReportEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -65,6 +67,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun blockedUserDao(): BlockedUserDao
     abstract fun contentReportDao(): ContentReportDao
     abstract fun chatThreadSettingDao(): ChatThreadSettingDao
+    abstract fun attendanceDao(): AttendanceDao
 
     companion object {
         @Volatile

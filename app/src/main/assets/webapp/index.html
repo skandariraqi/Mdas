@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0C5649" />
+  <meta name="theme-color" content="#0F5132" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -17,25 +17,25 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #f3f6f5;
+      --bg: #F8FAFC;
       --surface: #ffffff;
-      --surface-glass: rgba(255, 255, 255, 0.88);
-      --surface-alt: #edf2f0;
-      --primary: #0b6e5c;
-      --primary-deep: #074a3e;
-      --primary-soft: #d2f3ea;
+      --surface-glass: rgba(255, 255, 255, 0.92);
+      --surface-alt: #eef2f6;
+      --primary: #0F5132;
+      --primary-deep: #093B24;
+      --primary-soft: #d7f3e3;
       --secondary: #b56e14;
       --secondary-soft: #ffebd0;
       --tertiary: #1d527c;
       --tertiary-soft: #d9ecff;
       --gold: #d6b25e;
-      --text: #0f1b18;
-      --muted: #4b5d58;
-      --border: #d4e0dc;
+      --text: #0F172A;
+      --muted: #475569;
+      --border: #d7e2dc;
       --danger: #d9383a;
       --radius: 20px;
-      --shadow: 0 8px 28px rgba(11, 110, 92, 0.06);
-      --shadow-hover: 0 14px 36px rgba(11, 110, 92, 0.12);
+      --shadow: 0 8px 28px rgba(15, 81, 50, 0.06);
+      --shadow-hover: 0 14px 36px rgba(15, 81, 50, 0.12);
     }
     [data-theme="dark"] {
       --bg: #09110f;
@@ -294,6 +294,11 @@
     .mobile-bottom-nav button.active {
       background: var(--primary-soft); color: var(--primary);
     }
+    @media (min-width: 1024px) {
+      .container { max-width: 1280px; }
+      .meeting-workspace { gap: 0; }
+      .sidebar { width: 360px; min-width: 340px; }
+    }
     @media (max-width: 860px) {
       .sidebar {
         position: absolute; top: 0; bottom: 0; left: 0; z-index: 15;
@@ -327,7 +332,6 @@
       <button class="btn btn-ghost" onclick="openWebGlobalSearchModal()">🔍 بحث شامل</button>
       <button class="btn btn-primary" id="installPwaBtn" onclick="openInstallPwaModal()">📲 تثبيت التطبيق</button>
       <button class="btn btn-tertiary" onclick="openPairPhoneModal()">🔗 ربط بالهاتف</button>
-      <button class="btn btn-secondary" onclick="switchDashTab('donate')">❤️ دعم المنصة</button>
       <button class="btn btn-ghost" onclick="openWebPrivacyModal()">🔒 الخصوصية</button>
       <button class="btn btn-ghost" onclick="requestBrowserNotifications()">🔔 الإشعارات</button>
       <button class="btn btn-ghost" id="themeToggleBtn" onclick="toggleTheme()">🌙 الوضع المظلم</button>
@@ -337,57 +341,45 @@
   <main id="dashboardView" class="container">
     <section class="hero">
       <span class="hero-badge">مَدَى سَدْف ويب الرسمي • يعمل على iPhone و Mac و Windows و Android</span>
-      <h2>منصة مَدَى سَدْف الرسمية للتواصل والدردشة والتعلم والاجتماعات عبر المتصفح</h2>
-      <p>تجربة ويب رسمية متكاملة لمنصة مَدَى سَدْف: محادثات خاصة وقنوات ومجموعات، مكالمات صوتية وفيديو، اجتماعات مرئية مباشرة، وتثبيت فوري على الشاشة الرئيسية لجميع الأجهزة.</p>
+      <h2>منصة مَدَى سَدْف الرسمية للتواصل ومساحات التدريس والبث المباشر</h2>
+      <p>تواصل يومي ومحادثات خاصة، مساحات تدريس وقنوات منظمة، بث مباشر بنمط المسرح والمستمعين حتى 1000 عضو، وتقارير حضور تلقائية.</p>
     </section>
 
     <section class="actions-grid">
       <button class="action-card" onclick="openCreateModal()">
         <div class="action-icon icon-emerald">🎥</div>
-        <h3>إنشاء اجتماع جديد</h3>
-        <p>توليد رابط فريد وغرفة استعداد قبل الدخول مع بث HD ومشاركة شاشة.</p>
+        <h3>بدء بث مباشر فوري</h3>
+        <p>إطلاق غرفة بث داخلية باسم مَدَى سَدْف مع نمط المسرح والمستمعين وتسجيل الحضور التلقائي.</p>
       </button>
       <button class="action-card" onclick="openJoinModal()">
         <div class="action-icon icon-amber">🔑</div>
         <h3>الانضمام عبر رمز الغرفة</h3>
-        <p>أدخل رمز الغرفة أو الرابط المباشر للانضمام للجلسة مع التحكم بالصوت والكاميرا.</p>
+        <p>أدخل رمز الغرفة (MSF) للانضمام المباشر مع التحكم المسبق بالصوت والكاميرا.</p>
       </button>
       <button class="action-card" onclick="openScheduleModal()">
         <div class="action-icon icon-blue">📅</div>
-        <h3>جدولة اجتماع أو جلسة</h3>
-        <p>احجز موعد اجتماع أو لقاء مجتمعي أو ورشة مع إشعار فوري عند البدء.</p>
+        <h3>جدولة محاضرة أو لقاء</h3>
+        <p>احجز موعد محاضرة أو اجتماع مع إشعار تلقائي وأرشفة تقارير الحضور بصيغة CSV.</p>
       </button>
     </section>
 
-    <div id="webSponsoredAdBox" class="item-card" style="margin-bottom:18px;border:1.5px solid rgba(229,193,105,0.65);background:linear-gradient(135deg,#0A493E 0%,#126B5B 55%,#083931 100%);color:#fff;padding:18px;border-radius:20px;">
-      <div style="flex:1;min-width:220px;">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <span class="code-pill" style="background:#E5C169;color:#082E27;font-weight:900;">إعلان</span>
-          <span style="font-size:12px;color:#EAF7F3;font-weight:700;">✨ تطبيقنا الشقيق • تطبيق سدف الإسلامي</span>
-        </div>
-        <strong id="webAdTitle" style="font-size:16px;color:#fff;display:block;margin-bottom:4px;">📖 جرّب تطبيق سدف الإسلامي — رفيقك اليومي للقرآن والأذكار</strong>
-        <p id="webAdSub" style="font-size:13px;color:#D6ECE6;margin:0;">تلاوات خاشعة، مواقيت الصلاة بدقة، أذكار الصباح والمساء، وتفسير ميسر في تجربة روحانية هادئة ومجانية.</p>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <button class="btn" id="webAdCtaBtn" style="background:#E5C169;color:#072E27;font-weight:800;" onclick="openWebAdTarget()">اكتشف تطبيق سدف الإسلامي ↗</button>
-        <button class="btn btn-ghost" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.22);" onclick="document.getElementById('webSponsoredAdBox').classList.add('hidden')" title="إخفاء الإعلان">✕</button>
-      </div>
-    </div>
-
-    <div class="tabs">
-      <button class="tab-btn active" id="tabConnect" onclick="switchDashTab('connect')">💬 الدردشة والحالات</button>
-      <button class="tab-btn" id="tabChannels" onclick="switchDashTab('channels')">📢 القنوات والمجموعات</button>
-      <button class="tab-btn" id="tabMeetings" onclick="switchDashTab('meetings')">🎥 الاجتماعات</button>
-      <button class="tab-btn" id="tabDonate" onclick="switchDashTab('donate')">❤️ الدعم والتبرع</button>
-      <button class="tab-btn" id="tabProfile" onclick="switchDashTab('profile')">⚙️ إعدادات حسابي</button>
-      <button class="tab-btn" id="tabUsers" onclick="switchDashTab('users')">👥 الأعضاء</button>
-      <button class="tab-btn" id="tabAdmin" onclick="switchDashTab('admin')" style="border:1px solid rgba(201,155,59,0.45);">🛡️ بوابة الإدارة</button>
+    <div class="tabs" id="mainFourTabs">
+      <button class="tab-btn active" id="tabConnect" onclick="switchDashTab('connect')">💬 الدردشة</button>
+      <button class="tab-btn" id="tabChannels" onclick="switchDashTab('channels')">📢 القنوات والمساحات</button>
+      <button class="tab-btn" id="tabMeetings" onclick="switchDashTab('meetings')">🎥 البث واللقاءات</button>
+      <button class="tab-btn" id="tabProfile" onclick="switchDashTab('profile')">👤 حسابي</button>
     </div>
 
     <section id="meetingsPanel" class="panel hidden">
       <div class="panel-header">
-        <h3>مواعيد الاجتماعات المحفوظة محلياً</h3>
-        <button class="btn btn-primary" onclick="openScheduleModal()">+ جدولة موعد</button>
+        <div>
+          <h3>🎥 البث المباشر واللقاءات وتقارير الحضور</h3>
+          <p style="font-size:12px;color:var(--muted);">إدارة المواعيد القادمة، الدخول السريع للبث الحي، وتصدير تقارير الحضور.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-ghost" onclick="exportWebAttendanceCsv()">📊 تصدير سجل الحضور CSV</button>
+          <button class="btn btn-primary" onclick="openScheduleModal()">+ جدولة لقاء</button>
+        </div>
       </div>
       <div id="meetingsList" class="meeting-list"></div>
     </section>
@@ -452,8 +444,8 @@
       </div>
       <div id="webChannelTypeFilters" class="tabs" style="margin-bottom:8px;">
         <button class="tab-btn active" id="chFilterAll" onclick="setWebChannelTypeFilter('all')">الكل</button>
-        <button class="tab-btn" id="chFilterBroadcast" onclick="setWebChannelTypeFilter('broadcast')">📢 القنوات</button>
-        <button class="tab-btn" id="chFilterGroups" onclick="setWebChannelTypeFilter('group')">💬 المجموعات</button>
+        <button class="tab-btn" id="chFilterBroadcast" onclick="setWebChannelTypeFilter('broadcast')">📢 قنوات التدريس</button>
+        <button class="tab-btn" id="chFilterGroups" onclick="setWebChannelTypeFilter('group')">💬 مجموعات النقاش</button>
       </div>
       <div id="webChannelsBar" class="tabs"></div>
       <div id="webPinnedBanner" class="item-card hidden" style="margin-bottom:10px;border-color:var(--primary);"></div>
@@ -513,6 +505,13 @@
           <button class="btn btn-secondary" onclick="submitWebSupport()">إرسال للدعم</button>
         </div>
         <div id="webSupportList" class="meeting-list" style="margin-top:10px;"></div>
+      </div>
+      <div id="webIsolatedAdminCard" class="item-card hidden" style="justify-content:space-between;flex-wrap:wrap;margin-top:14px;border-color:var(--primary);background:var(--primary-soft);">
+        <div>
+          <strong>🛡️ لوحة الإدارة المستقلة (للمدير العام فقط)</strong>
+          <p style="font-size:12px;color:var(--muted);margin-top:4px;">مساحة إدارية معزولة تماماً لإدارة الحسابات والأدوار والتعميمات الرسمية.</p>
+        </div>
+        <button class="btn btn-primary" onclick="switchDashTab('admin')">فتح لوحة الإدارة</button>
       </div>
       <div class="item-card" style="justify-content:space-between;flex-wrap:wrap;margin-top:14px;">
         <div>
@@ -615,12 +614,18 @@
           <input type="file" accept=".pdf,image/*" style="display:none;" onchange="handleWebFileUpload(event, true)" />
         </label>
         <button class="btn btn-ghost" onclick="execJitsi('toggleTileView')">⊞ الشبكة</button>
-        <button class="btn btn-ghost" onclick="execJitsi('muteEveryone'); showToast('تم كتم الجميع')">🔇 كتم الكل</button>
+        <button class="btn btn-ghost" onclick="execJitsi('muteEveryone'); showToast('تم كتم الجميع')">🔇 كتم الجميع</button>
+        <button class="btn btn-secondary" onclick="launchWebQuickAttendanceCheck()">✅ تأكيد حضور 30ث</button>
+        <button class="btn btn-ghost" onclick="exportWebAttendanceCsv()">📊 تصدير CSV</button>
         <button class="btn btn-ghost" onclick="openBreakoutModal()">👥 غرف فرعية</button>
         <button class="btn btn-ghost" onclick="startWebTimer(10)">⏱ مؤقت 10د</button>
         <button class="btn btn-ghost" onclick="toggleSidebar()">💬 التعاون (<span id="attendeeCount">1</span>)</button>
         <button class="btn btn-danger" onclick="leaveMeeting()">مغادرة</button>
       </div>
+    </div>
+    <div id="webQuickCheckBanner" class="hidden" style="background:var(--primary-soft);border-bottom:1px solid var(--primary);padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <strong id="webQuickCheckText" style="color:var(--primary);font-size:14px;">تأكيد حضور سريع — متبقي 30 ثانية</strong>
+      <button id="webQuickCheckBtn" class="btn btn-primary" onclick="confirmWebQuickAttendance()">أنا حاضر ✓</button>
     </div>
     <div class="meeting-workspace">
       <div class="video-stage">
@@ -644,7 +649,7 @@
         <div class="sidebar-tabs">
           <button id="sideTabChat" class="active" onclick="switchSideTab('chat')">الدردشة</button>
           <button id="sideTabAttendees" onclick="switchSideTab('attendees')">الحضور</button>
-          <button id="sideTabPolls" onclick="switchSideTab('polls')">استطلاع</button>
+          <button id="sideTabPolls" onclick="switchSideTab('polls')">الأسئلة Q&amp;A</button>
           <button id="sideTabNotes" onclick="switchSideTab('notes')">المحضر</button>
         </div>
         <div id="chatPane" class="sidebar-body"></div>
@@ -737,7 +742,7 @@
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
       let suf = '';
       for (let i = 0; i < 3; i++) suf += chars[Math.floor(Math.random() * chars.length)];
-      return 'LIQ-' + digits + '-' + suf;
+      return 'MSF-' + digits + '-' + suf;
     }
     let webChannels = [
       { id: 1, name: 'الإعلانات الرسمية (بث)', broadcast: true, posts: [{ id: 101, author: 'المدير العام والمطور', text: 'مرحباً بكم في قناة الإعلانات الرسمية على منصة مَدَى سَدْف!', pinned: true, views: 14, reactions: { '👏': 3, '🔥': 2 }, comments: [] }] },
@@ -848,7 +853,7 @@
     }
     function renderWebProfile() {
       const u = getActiveUser();
-      const fp = '🔐 بصمة التحقق: 🛡️ 🔑 🌟 🧭 • LIQ-' + String(u.id || 1000).slice(-4) + '-AES256';
+      const fp = '🔐 بصمة التحقق: 🛡️ 🔑 🌟 🧭 • MSF-' + String(u.id || 1000).slice(-4) + '-AES256';
       document.getElementById('webProfileFingerprint').textContent = fp;
       document.getElementById('wpBio').value = u.bio || '';
       document.getElementById('wpLabel').value = u.customLabel || '';
@@ -899,39 +904,45 @@
 
     function isWebActiveUserAdmin() {
       const u = getActiveUser();
-      return !!u && (u.role === 'مدير' || u.role === 'مشرف');
+      return !!u && u.role === 'مدير';
     }
 
     function syncWebAdminTabVisibility() {
-      const adminBtn = document.getElementById('tabAdmin');
-      if (adminBtn) {
-        adminBtn.classList.toggle('hidden', !isWebActiveUserAdmin());
+      const isolatedCard = document.getElementById('webIsolatedAdminCard');
+      if (isolatedCard) {
+        isolatedCard.classList.toggle('hidden', !isWebActiveUserAdmin());
       }
     }
 
     function switchDashTab(tab) {
       if (tab === 'admin' && !isWebActiveUserAdmin()) {
-        showToast('بوابة الإدارة المستقلة متاحة لحسابات المدير أو المشرف فقط');
+        showToast('لوحة الإدارة المستقلة متاحة للمدير العام فقط داخل الإعدادات');
+        tab = 'profile';
+      }
+      if (tab === 'donate' || tab === 'users') {
         tab = 'profile';
       }
       syncWebAdminTabVisibility();
-      document.getElementById('tabMeetings').classList.toggle('active', tab === 'meetings');
-      document.getElementById('tabConnect').classList.toggle('active', tab === 'connect');
-      document.getElementById('tabChannels').classList.toggle('active', tab === 'channels');
-      document.getElementById('tabProfile').classList.toggle('active', tab === 'profile');
-      document.getElementById('tabAdmin').classList.toggle('active', tab === 'admin');
-      document.getElementById('tabUsers').classList.toggle('active', tab === 'users');
-      document.getElementById('meetingsPanel').classList.toggle('hidden', tab !== 'meetings');
-      document.getElementById('connectPanel').classList.toggle('hidden', tab !== 'connect');
-      document.getElementById('channelsPanel').classList.toggle('hidden', tab !== 'channels');
-      document.getElementById('profilePanel').classList.toggle('hidden', tab !== 'profile');
-      document.getElementById('tabDonate').classList.toggle('active', tab === 'donate');
-      document.getElementById('donatePanel').classList.toggle('hidden', tab !== 'donate');
-      document.getElementById('adminPanel').classList.toggle('hidden', tab !== 'admin');
-      document.getElementById('usersPanel').classList.toggle('hidden', tab !== 'users');
+      const map = [
+        ['tabConnect', 'connectPanel', 'connect'],
+        ['tabChannels', 'channelsPanel', 'channels'],
+        ['tabMeetings', 'meetingsPanel', 'meetings'],
+        ['tabProfile', 'profilePanel', 'profile']
+      ];
+      map.forEach(([btnId, panelId, key]) => {
+        const b = document.getElementById(btnId);
+        const p = document.getElementById(panelId);
+        if (b) b.classList.toggle('active', tab === key);
+        if (p) p.classList.toggle('hidden', tab !== key);
+      });
+      const adminPanel = document.getElementById('adminPanel');
+      if (adminPanel) adminPanel.classList.toggle('hidden', tab !== 'admin');
+      const donatePanel = document.getElementById('donatePanel');
+      if (donatePanel) donatePanel.classList.add('hidden');
+      const usersPanel = document.getElementById('usersPanel');
+      if (usersPanel) usersPanel.classList.add('hidden');
       if (tab === 'connect') renderWebConnect();
       if (tab === 'channels') renderWebChannels();
-      if (tab === 'donate') renderWebDonations();
       if (tab === 'profile') renderWebProfile();
       if (tab === 'admin') renderWebAdmin();
     }
@@ -949,13 +960,6 @@
       databaseId: 'ai-studio-android-002fb6b7-8b52-4488-ab1b-6ca898ed0a60',
       hostingHint: 'https://web.madasadaf.com'
     };
-
-    function openWebAdTarget() {
-      const url = 'https://play.google.com/store/search?q=%D8%B3%D8%AF%D9%81+%D8%A7%D9%84%D8%A7%D8%B3%D9%84%D8%A7%D9%85%D9%8A&c=apps';
-      if (url.startsWith('https://')) {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      }
-    }
 
     function renderWebDonations() {
       const pledges = JSON.parse(localStorage.getItem('liqaa_web_pledges') || '[]');
@@ -1602,7 +1606,7 @@
     }
 
     function createWebInviteCode() {
-      const code = 'LIQ-INV-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+      const code = 'MSF-INV-' + Math.random().toString(36).substring(2, 8).toUpperCase();
       webInviteCodes.unshift({ code, role: 'مشارك', active: true });
       renderWebAdmin();
       showToast('تم توليد رمز دعوة: ' + code);
@@ -1891,7 +1895,7 @@
     function openJoinModal() {
       openModal(`
         <h3>الانضمام عبر رمز الغرفة</h3>
-        <div class="form-group"><label>رمز الغرفة أو رابط الاجتماع</label><input id="joinCodeInput" placeholder="LIQ-4821-ABC" dir="ltr" /></div>
+        <div class="form-group"><label>رمز الغرفة أو رابط الاجتماع</label><input id="joinCodeInput" placeholder="MSF-4821-ABC" dir="ltr" /></div>
         <div style="display:flex;gap:10px;justify-content:flex-end;">
           <button class="btn btn-ghost" onclick="closeModal()">إلغاء</button>
           <button class="btn btn-secondary" onclick="confirmJoinMeeting()">متابعة لغرفة الاستعداد</button>
@@ -2028,18 +2032,66 @@
       renderUsers(); updateActiveUserHeader(); closeModal(); showToast('تم إنشاء الحساب وتفعيله بنجاح');
     }
 
+    let webAttendanceLog = [];
+    let webQuickCheckInterval = null;
+
+    function launchWebQuickAttendanceCheck() {
+      clearInterval(webQuickCheckInterval);
+      let secs = 30;
+      const banner = document.getElementById('webQuickCheckBanner');
+      const txt = document.getElementById('webQuickCheckText');
+      const btn = document.getElementById('webQuickCheckBtn');
+      if (!banner) return;
+      banner.classList.remove('hidden');
+      btn.disabled = false;
+      btn.textContent = 'أنا حاضر ✓';
+      txt.textContent = 'تأكيد حضور سريع — متبقي ' + secs + ' ثانية';
+      webQuickCheckInterval = setInterval(() => {
+        secs--;
+        if (secs <= 0) {
+          clearInterval(webQuickCheckInterval);
+          banner.classList.add('hidden');
+        } else {
+          txt.textContent = 'تأكيد حضور سريع — متبقي ' + secs + ' ثانية';
+        }
+      }, 1000);
+    }
+
+    function confirmWebQuickAttendance() {
+      const btn = document.getElementById('webQuickCheckBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'تم التأكيد ✓'; }
+      const u = getActiveUser();
+      const rec = webAttendanceLog.find(r => r.name === u.name);
+      if (rec) rec.quickVerified = true;
+      showToast('تم توثيق حضورك السريع بنجاح ✓');
+    }
+
+    function exportWebAttendanceCsv() {
+      const rows = webAttendanceLog.length ? webAttendanceLog : attendees.map(a => ({ name: a.name, role: a.role, joinedAt: new Date().toLocaleTimeString('ar-EG'), status: 'حاضر', quickVerified: false }));
+      const header = '\uFEFFالاسم,الدور,وقت الدخول,حالة الحضور,التحقق السريع\n';
+      const body = rows.map(r => `"${r.name}","${r.role}","${r.joinedAt}","${r.status || 'حاضر'}","${r.quickVerified ? 'نعم' : 'لا'}"`).join('\n');
+      const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'MadaSadaf_Attendance.csv';
+      a.click();
+      showToast('تم تصدير تقرير الحضور بصيغة CSV');
+    }
+
     function joinRoomByCode(roomCode, title, opts = {}) {
       const u = getActiveUser();
       const displayName = opts.name || u.name;
       const serverDomain = normalizeWebMeetingServer(opts.server || getWebMeetingServer());
-      const jitsiRoom = 'LiqaaMeeting_' + roomCode.replace(/[^A-Za-z0-9]/g, '');
+      const cleanedCode = roomCode.replace(/[^A-Za-z0-9]/g, '');
+      const jitsiRoom = /^LiqaaMeeting_/i.test(roomCode) ? roomCode : ('MadaSadaf_' + cleanedCode);
       currentMeeting = { roomCode, jitsiRoom, title, serverDomain, url: 'https://' + serverDomain + '/' + jitsiRoom, displayName };
       document.getElementById('dashboardView').classList.add('hidden');
       document.getElementById('meetingView').classList.remove('hidden');
       document.getElementById('roomTitleLabel').textContent = title;
-      document.getElementById('roomCodeBadge').textContent = roomCode + ' • ' + serverDomain;
-      attendees = [{ id: 'local', name: displayName, role: u.role + ' (أنت)' }];
-      chatMessages = [{ sender: 'النظام', text: 'مرحباً بك في الغرفة ' + roomCode + ' عبر الخادم المفتوح ' + serverDomain + '.', me: false }];
+      document.getElementById('roomCodeBadge').textContent = roomCode + ' • بث مَدَى سَدْف المباشر';
+      attendees = [{ id: 'local', name: displayName, role: u.role + ' (المسرح)' }];
+      webAttendanceLog = [{ name: displayName, role: u.role, joinedAt: new Date().toLocaleTimeString('ar-EG'), status: 'حاضر', quickVerified: false }];
+      chatMessages = [{ sender: 'مَدَى سَدْف', text: 'مرحباً بك في البث المباشر للغرفة ' + roomCode + '.', me: false }];
       polls = []; notes = [];
       renderAttendees(); renderChat(); renderPolls(); renderNotes();
       mountJitsiRoom(jitsiRoom, displayName, { ...opts, server: serverDomain });
@@ -2243,8 +2295,8 @@
   <nav class="mobile-bottom-nav" aria-label="التنقل السريع">
     <button class="active" data-tab="connect" onclick="selectMobileBottomTab('connect')"><span>💬</span><span>الدردشة</span></button>
     <button data-tab="channels" onclick="selectMobileBottomTab('channels')"><span>📢</span><span>القنوات</span></button>
-    <button data-tab="meetings" onclick="selectMobileBottomTab('meetings')"><span>🎥</span><span>الاجتماعات</span></button>
-    <button data-tab="profile" onclick="selectMobileBottomTab('profile')"><span>⚙️</span><span>حسابي</span></button>
+    <button data-tab="meetings" onclick="selectMobileBottomTab('meetings')"><span>🎥</span><span>البث</span></button>
+    <button data-tab="profile" onclick="selectMobileBottomTab('profile')"><span>👤</span><span>حسابي</span></button>
   </nav>
 </body>
 </html>

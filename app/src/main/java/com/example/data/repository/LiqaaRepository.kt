@@ -6,6 +6,8 @@ import com.example.data.local.AdCampaignEntity
 import com.example.data.local.AdNetworkSettings
 import com.example.data.local.AppDatabase
 import com.example.data.local.AppearanceSettings
+import com.example.data.local.AttendanceReportEntity
+import com.example.data.local.AttendanceSessionEntity
 import com.example.data.local.AuditLogEntity
 import com.example.data.local.BlockedUserEntity
 import com.example.data.local.CallLogEntity
@@ -72,6 +74,7 @@ class LiqaaRepository(
     private val blockedUserDao = database.blockedUserDao()
     private val contentReportDao = database.contentReportDao()
     private val chatThreadSettingDao = database.chatThreadSettingDao()
+    private val attendanceDao = database.attendanceDao()
 
     val allUsers: Flow<List<UserEntity>> = userDao.observeAllUsers()
     val allMeetings: Flow<List<MeetingEntity>> = meetingDao.observeAllMeetings()
@@ -90,6 +93,7 @@ class LiqaaRepository(
     val allSocialStories: Flow<List<SocialStoryEntity>> = socialStoryDao.observeAllStories()
     val allPostComments: Flow<List<PostCommentEntity>> = postCommentDao.observeAllComments()
     val allContentReports: Flow<List<ContentReportEntity>> = contentReportDao.observeAllReports()
+    val allAttendanceReports: Flow<List<AttendanceReportEntity>> = attendanceDao.observeAllReports()
     val themeMode: Flow<ThemeMode> = preferencesManager.themeMode
     val appearanceSettings: Flow<AppearanceSettings> = preferencesManager.appearanceSettings
     val securitySettings: Flow<SecuritySettings> = preferencesManager.securitySettings
@@ -511,13 +515,17 @@ class LiqaaRepository(
         preferencesManager.updateWorkspacePolicies(policies)
     }
 
+    suspend fun updateMessagesAndStoriesPrivacy(messagesVisibility: String, storiesVisibility: String) {
+        preferencesManager.setMessagesAndStoriesPrivacy(messagesVisibility, storiesVisibility)
+    }
+
     // --- Revocable Invite Links ---
 
     fun generateInviteCode(prefix: String = "INV"): String {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         val random = SecureRandom()
         val token = (1..6).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
-        return "LIQ-$prefix-$token"
+        return "MSF-$prefix-$token"
     }
 
     suspend fun createInviteLink(
@@ -573,12 +581,12 @@ class LiqaaRepository(
         val random = SecureRandom()
         val part1 = (1..4).map { digits[random.nextInt(digits.length)] }.joinToString("")
         val part2 = (1..3).map { letters[random.nextInt(letters.length)] }.joinToString("")
-        return "LIQ-$part1-$part2"
+        return "MSF-$part1-$part2"
     }
 
     fun buildJitsiRoomName(roomCode: String): String {
         val sanitized = roomCode.replace(Regex("[^A-Za-z0-9]"), "")
-        return "LiqaaMeeting_$sanitized"
+        return "MadaSadaf_$sanitized"
     }
 
     fun buildJitsiUrl(
@@ -605,13 +613,22 @@ class LiqaaRepository(
             trimmed.contains("room=", ignoreCase = true) -> {
                 trimmed.substringAfter("room=").substringBefore("&").trim()
             }
-            trimmed.startsWith("https://", ignoreCase = true) && trimmed.contains("/LiqaaMeeting_", ignoreCase = true) -> {
+            trimmed.startsWith("https://", ignoreCase = true) &&
+                (trimmed.contains("/MadaSadaf_", ignoreCase = true) || trimmed.contains("/LiqaaMeeting_", ignoreCase = true)) -> {
                 trimmed.substringAfterLast("/").substringBefore("?").substringBefore("#").trim('/')
             }
             else -> trimmed
         }
-        val cleanCode = fromUrl.ifBlank { generateRoomCode() }.uppercase()
-        val jitsiName = if (fromUrl.startsWith("LiqaaMeeting_", ignoreCase = true) || matchedHost != null) {
+        val cleanCode = fromUrl
+            .removePrefix("MadaSadaf_")
+            .removePrefix("LiqaaMeeting_")
+            .ifBlank { generateRoomCode() }
+            .uppercase()
+        val jitsiName = if (
+            fromUrl.startsWith("MadaSadaf_", ignoreCase = true) ||
+            fromUrl.startsWith("LiqaaMeeting_", ignoreCase = true) ||
+            matchedHost != null
+        ) {
             fromUrl.replace(Regex("[^A-Za-z0-9_-]"), "").ifBlank { buildJitsiRoomName(cleanCode) }
         } else {
             buildJitsiRoomName(cleanCode)
@@ -629,7 +646,9 @@ class LiqaaRepository(
         durationMinutes: Int,
         status: String,
         reminderEnabled: Boolean,
-        customRoomCode: String? = null
+        customRoomCode: String? = null,
+        channelId: Long = 0L,
+        isStageBroadcast: Boolean = false
     ): MeetingEntity {
         val roomCode = customRoomCode?.trim()?.uppercase()?.ifBlank { generateRoomCode() }
             ?: generateRoomCode()
@@ -641,7 +660,7 @@ class LiqaaRepository(
             (1000..9999).random().toString()
         } else ""
         val entity = MeetingEntity(
-            title = title.trim().ifBlank { "اجتماع مرئي جديد" },
+            title = title.trim().ifBlank { "بث مَدَى سَدْف المباشر" },
             description = description.trim(),
             roomCode = roomCode,
             jitsiRoomName = jitsiRoomName,
@@ -653,7 +672,9 @@ class LiqaaRepository(
             durationMinutes = durationMinutes,
             status = status,
             reminderEnabled = reminderEnabled,
-            passcode = defaultPass
+            passcode = defaultPass,
+            channelId = channelId,
+            isStageBroadcast = isStageBroadcast
         )
         val id = meetingDao.insertMeeting(entity)
         return entity.copy(id = id)
@@ -830,18 +851,36 @@ class LiqaaRepository(
         isPrivate: Boolean,
         isBroadcastOnly: Boolean = false,
         slowModeSeconds: Int = 0,
-        createdBy: String
+        createdBy: String,
+        handle: String = "",
+        spaceType: String = ""
     ): Long {
+        val resolvedSpaceType = spaceType.ifBlank {
+            when {
+                isBroadcastOnly || category == "تدريب" || category == "بث" -> "قناة تدريس"
+                category == "فريق" || category == "مجموعات" -> "مجموعة نقاش"
+                else -> "عامة"
+            }
+        }
+        val cleanHandle = handle.trim()
+            .removePrefix("@")
+            .lowercase()
+            .replace(Regex("[^a-z0-9_]"), "")
+            .ifBlank {
+                if (!isPrivate) "msf_${(1000..9999).random()}" else ""
+            }
         return channelDao.insertChannel(
             ChannelEntity(
                 name = name.trim(),
                 description = description.trim(),
                 category = category,
-                folderTag = folderTag.ifBlank { category },
+                folderTag = folderTag.ifBlank { resolvedSpaceType },
                 isPrivate = isPrivate,
                 isBroadcastOnly = isBroadcastOnly,
                 slowModeSeconds = slowModeSeconds,
-                inviteCode = generateInviteCode("CHN"),
+                inviteCode = generateInviteCode("MSF"),
+                handle = cleanHandle,
+                spaceType = resolvedSpaceType,
                 createdBy = createdBy
             )
         )
@@ -2249,6 +2288,105 @@ class LiqaaRepository(
             userDao.updateUser(u.copy(statusEmoji = nextEmoji, statusText = nextText))
         }
     }
+
+    // --- Automatic Broadcast Attendance & Post-Session Reports ---
+
+    fun observeAttendanceReportsForChannel(channelId: Long): Flow<List<AttendanceReportEntity>> =
+        attendanceDao.observeReportsForChannel(channelId)
+
+    fun observeAttendanceSessions(roomCode: String): Flow<List<AttendanceSessionEntity>> =
+        attendanceDao.observeSessionsForRoom(roomCode)
+
+    suspend fun recordAttendanceJoin(
+        roomCode: String,
+        channelId: Long,
+        userId: Long,
+        userName: String,
+        userRole: String
+    ): Long {
+        return attendanceDao.insertSession(
+            AttendanceSessionEntity(
+                roomCode = roomCode,
+                channelId = channelId,
+                userId = userId,
+                userName = userName,
+                userRole = userRole,
+                joinedAtMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun recordAttendanceLeave(roomCode: String, userId: Long) {
+        val open = attendanceDao.getOpenSessionForUser(roomCode, userId) ?: return
+        val now = System.currentTimeMillis()
+        val elapsedSec = ((now - open.joinedAtMillis) / 1000L).coerceAtLeast(1L)
+        attendanceDao.updateSession(
+            open.copy(
+                leftAtMillis = now,
+                activeDurationSeconds = elapsedSec
+            )
+        )
+    }
+
+    suspend fun markAttendanceQuickCheckVerified(roomCode: String, userId: Long) {
+        val open = attendanceDao.getOpenSessionForUser(roomCode, userId) ?: return
+        attendanceDao.updateSession(open.copy(verifiedQuickCheck = true))
+    }
+
+    suspend fun incrementAttendanceHandRaise(roomCode: String, userId: Long) {
+        val open = attendanceDao.getOpenSessionForUser(roomCode, userId) ?: return
+        attendanceDao.updateSession(open.copy(handRaisesCount = open.handRaisesCount + 1))
+    }
+
+    suspend fun incrementAttendanceQuestion(roomCode: String, userId: Long) {
+        val open = attendanceDao.getOpenSessionForUser(roomCode, userId) ?: return
+        attendanceDao.updateSession(open.copy(questionsAskedCount = open.questionsAskedCount + 1))
+    }
+
+    suspend fun generateAndSaveAttendanceReport(
+        meeting: MeetingEntity,
+        channelName: String,
+        startedAtMillis: Long,
+        endedAtMillis: Long
+    ): AttendanceReportEntity {
+        val sessions = attendanceDao.getSessionsForRoom(meeting.roomCode)
+        val summary = com.example.meeting.AttendanceReportEngine.computeSummary(
+            sessions = sessions,
+            sessionStartedAtMillis = startedAtMillis,
+            sessionEndedAtMillis = endedAtMillis
+        )
+        val csv = com.example.meeting.AttendanceReportEngine.buildCsvContent(
+            meetingTitle = meeting.title,
+            channelName = channelName,
+            roomCode = meeting.roomCode,
+            hostName = meeting.hostName,
+            startedAtMillis = startedAtMillis,
+            endedAtMillis = endedAtMillis,
+            summary = summary
+        )
+        val entity = AttendanceReportEntity(
+            roomCode = meeting.roomCode,
+            channelId = meeting.channelId,
+            channelName = channelName,
+            meetingTitle = meeting.title,
+            hostName = meeting.hostName,
+            startedAtMillis = startedAtMillis,
+            endedAtMillis = endedAtMillis,
+            totalDurationMinutes = summary.totalDurationMinutes,
+            totalParticipants = summary.totalParticipants,
+            peakParticipants = summary.peakParticipants,
+            presentCount = summary.presentCount,
+            partialCount = summary.partialCount,
+            absentCount = summary.absentCount,
+            averageStayMinutes = summary.averageStayMinutes,
+            rowsJson = summary.rowsJson,
+            csvContent = csv
+        )
+        val id = attendanceDao.insertReport(entity)
+        return entity.copy(id = id)
+    }
+
+    suspend fun deleteAttendanceReport(id: Long) = attendanceDao.deleteReportById(id)
 }
 
 

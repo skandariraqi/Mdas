@@ -17,6 +17,7 @@ import com.example.data.local.ActiveSessionEntity
 import com.example.data.local.AdCampaignEntity
 import com.example.data.local.AdNetworkSettings
 import com.example.data.local.AppearanceSettings
+import com.example.data.local.AttendanceReportEntity
 import com.example.data.local.AuditLogEntity
 import com.example.data.local.BlockedUserEntity
 import com.example.data.local.CallLogEntity
@@ -86,7 +87,9 @@ data class AttendeeUiModel(
     val isLocal: Boolean = false,
     val isAudioMuted: Boolean = false,
     val isVideoMuted: Boolean = false,
-    val isHandRaised: Boolean = false
+    val isHandRaised: Boolean = false,
+    val isOnStage: Boolean = true,
+    val handRaisedAtMillis: Long = 0L
 )
 
 data class BreakoutRoomModel(
@@ -110,7 +113,8 @@ data class MeetingRecap(
     val pollsCount: Int,
     val notesCount: Int,
     val completedActionsCount: Int,
-    val formattedReport: String
+    val formattedReport: String,
+    val attendanceReport: AttendanceReportEntity? = null
 )
 
 enum class AppTab(val route: String) {
@@ -463,7 +467,13 @@ class LiqaaViewModel(
 
     fun readBundledWebAppHtml(): String = webAppServer.readWebAppHtml()
 
-    private val _selectedTab = MutableStateFlow(AppTab.HOME)
+    val attendanceReports: StateFlow<List<AttendanceReportEntity>> = repository.allAttendanceReports.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
+    private val _selectedTab = MutableStateFlow(AppTab.CONNECT)
     val selectedTab: StateFlow<AppTab> = _selectedTab.asStateFlow()
 
     private val _pendingPreJoinMeeting = MutableStateFlow<MeetingEntity?>(null)
@@ -532,6 +542,19 @@ class LiqaaViewModel(
     private val _activityTimerRemainingSec = MutableStateFlow(0)
     val activityTimerRemainingSec: StateFlow<Int> = _activityTimerRemainingSec.asStateFlow()
     private var timerJob: Job? = null
+
+    private val _isStageBroadcastMode = MutableStateFlow(false)
+    val isStageBroadcastMode: StateFlow<Boolean> = _isStageBroadcastMode.asStateFlow()
+
+    private val _isLocalOnStage = MutableStateFlow(true)
+    val isLocalOnStage: StateFlow<Boolean> = _isLocalOnStage.asStateFlow()
+
+    private val _quickCheckSecondsRemaining = MutableStateFlow(0)
+    val quickCheckSecondsRemaining: StateFlow<Int> = _quickCheckSecondsRemaining.asStateFlow()
+    private var quickCheckJob: Job? = null
+
+    private val _hasConfirmedQuickCheck = MutableStateFlow(false)
+    val hasConfirmedQuickCheck: StateFlow<Boolean> = _hasConfirmedQuickCheck.asStateFlow()
 
     private val _floatingReactions = MutableStateFlow<List<FloatingReaction>>(emptyList())
     val floatingReactions: StateFlow<List<FloatingReaction>> = _floatingReactions.asStateFlow()
@@ -1037,7 +1060,9 @@ class LiqaaViewModel(
         isPrivate: Boolean,
         isBroadcastOnly: Boolean = false,
         slowModeSeconds: Int = 0,
-        folderTag: String = category
+        folderTag: String = category,
+        handle: String = "",
+        spaceType: String = ""
     ) {
         if (name.isBlank()) return
         viewModelScope.launch {
@@ -1050,7 +1075,9 @@ class LiqaaViewModel(
                 isPrivate = isPrivate,
                 isBroadcastOnly = isBroadcastOnly,
                 slowModeSeconds = slowModeSeconds,
-                createdBy = creator
+                createdBy = creator,
+                handle = handle,
+                spaceType = spaceType
             )
             _selectedChannelId.value = id
             val createdChannel = channels.value.firstOrNull { it.id == id }
@@ -1063,7 +1090,9 @@ class LiqaaViewModel(
                     isPrivate = isPrivate,
                     isBroadcastOnly = isBroadcastOnly,
                     slowModeSeconds = slowModeSeconds,
-                    inviteCode = repository.generateInviteCode("CHN"),
+                    inviteCode = repository.generateInviteCode("MSF"),
+                    handle = handle.trim().removePrefix("@").lowercase(),
+                    spaceType = spaceType.ifBlank { if (isBroadcastOnly) "قناة تدريس" else "مجموعة نقاش" },
                     createdBy = creator
                 )
             if (cloudRepository.currentUserOrNull() != null) {
@@ -1072,7 +1101,7 @@ class LiqaaViewModel(
             repository.recordAudit(
                 actorName = creator,
                 actionTitle = "إنشاء قناة جديدة",
-                details = "#$name (${if (isBroadcastOnly) "قناة بث" else "مجموعة تفاعلية"})",
+                details = "#$name (${createdChannel.spaceType})",
                 category = "قنوات"
             )
             _snackbarMessage.value = if (cloudRepository.currentUserOrNull() != null) {
@@ -1141,8 +1170,18 @@ class LiqaaViewModel(
         val channel = channels.value.firstOrNull { it.id == cid }
         val user = currentUser.value
 
-        if (channel?.isBroadcastOnly == true && user?.canBroadcastChannels != true && user?.role != "مدير") {
-            _snackbarMessage.value = "هذه قناة بث رسمية — النشر متاح للمشرفين والمدربين فقط"
+        if (channel?.isBroadcastOnly == true && !com.example.meeting.RolePermissionPolicy.canPostInOfficialChannel(user)) {
+            _snackbarMessage.value = "هذه قناة بث رسمية — النشر متاح للمشرفين والأساتذة فقط"
+            return
+        }
+
+        if (com.example.meeting.RolePermissionPolicy.isBlockedByLinkFilter(
+                content = content,
+                author = user,
+                linkFilterEnabled = workspacePolicies.value.filterChannelSpamLinks
+            )
+        ) {
+            _snackbarMessage.value = "تصفية الروابط المزعجة مفعّلة — يُسمح بنشر الروابط الخارجية للمشرفين والأساتذة فقط"
             return
         }
 
@@ -1352,28 +1391,39 @@ class LiqaaViewModel(
     fun startMeetingInChannel(channel: ChannelEntity) {
         viewModelScope.launch {
             val user = currentUser.value
+            val canStartStage = user == null ||
+                user.role == "مدير" ||
+                user.role == "مشرف" ||
+                user.role == "مدرب" ||
+                user.canBroadcastChannels
+            if (!canStartStage) {
+                _snackbarMessage.value = "بدء البث المباشر داخل القناة متاح للأستاذ أو المشرف أو المدير"
+                return@launch
+            }
             val meeting = repository.createOrScheduleMeeting(
-                title = "اجتماع قناة #${channel.name}",
-                description = "اجتماع مباشر منبثق من قناة ${channel.name}",
-                category = if (channel.category == "تدريب") "تدريب" else "اجتماع",
+                title = "بث مباشر: ${channel.name}",
+                description = "بث مسرح مدمج داخل مساحة ${channel.name} (سعة حتى 1000 عضو مع تسجيل حضور تلقائي)",
+                category = "بث مسرح",
                 hostUserId = user?.id ?: 0L,
                 hostName = user?.fullName ?: "المضيف",
                 scheduledAtMillis = System.currentTimeMillis(),
                 durationMinutes = 60,
                 status = "مباشر",
-                reminderEnabled = false
+                reminderEnabled = false,
+                channelId = channel.id,
+                isStageBroadcast = true
             )
             repository.addChannelPost(
                 channelId = channel.id,
                 authorName = user?.fullName ?: "المضيف",
                 authorRole = user?.role ?: "مدرب",
-                content = "بدأ اجتماع مباشر في القناة! انضم الآن عبر الرمز ${meeting.roomCode}",
+                content = "🔴 بدأ بث مباشر (المسرح والمستمعون) داخل القناة الآن! انضم بنقرة واحدة عبر الرمز ${meeting.roomCode}",
                 linkedRoomCode = meeting.roomCode,
                 isPinned = true
             )
             emitAlert(
-                title = "اجتماع جديد في قناة #${channel.name}",
-                body = "رمز الغرفة: ${meeting.roomCode}",
+                title = "بث مباشر الآن في #${channel.name}",
+                body = "انضم بنقرة واحدة • الرمز: ${meeting.roomCode}",
                 roomCode = meeting.roomCode
             )
             _pendingPreJoinMeeting.value = meeting
@@ -1752,9 +1802,26 @@ class LiqaaViewModel(
         val user = currentUser.value
         val localName = config.displayName.ifBlank { user?.fullName ?: "أنت" }
         val localRole = user?.role ?: "مضيف"
+        val isStage = meeting.isStageBroadcast || meeting.category == "بث مسرح" || meeting.channelId > 0L
+        val isPrivilegedSpeaker = user == null ||
+            meeting.hostUserId == user.id ||
+            localRole == "مدير" ||
+            localRole == "مشرف" ||
+            localRole == "مدرب"
+
         activeMeetingStartMillis = System.currentTimeMillis()
-        _isAudioMuted.value = config.startAudioMuted
-        _isVideoMuted.value = config.startVideoMuted || config.qualityPreset.audioOnly
+        _isStageBroadcastMode.value = isStage
+        _isLocalOnStage.value = !isStage || isPrivilegedSpeaker
+        _hasConfirmedQuickCheck.value = false
+        quickCheckJob?.cancel()
+        _quickCheckSecondsRemaining.value = 0
+
+        // In Stage vs Audience mode, Audience members enter silently (mic & camera off) to prevent noise & save bandwidth
+        val startMutedAudio = if (isStage && !isPrivilegedSpeaker) true else config.startAudioMuted
+        val startMutedVideo = if (isStage && !isPrivilegedSpeaker) true else (config.startVideoMuted || config.qualityPreset.audioOnly)
+
+        _isAudioMuted.value = startMutedAudio
+        _isVideoMuted.value = startMutedVideo
         _isScreenSharing.value = false
         _isTileViewEnabled.value = false
         _isHandRaised.value = false
@@ -1767,20 +1834,40 @@ class LiqaaViewModel(
             AttendeeUiModel(
                 id = "local_self",
                 displayName = localName,
-                roleLabel = "$localRole (أنت)",
+                roleLabel = if (isStage && !isPrivilegedSpeaker) "مستمع (أنت)" else "$localRole (أنت)",
                 isLocal = true,
-                isAudioMuted = _isAudioMuted.value,
-                isVideoMuted = _isVideoMuted.value
+                isAudioMuted = startMutedAudio,
+                isVideoMuted = startMutedVideo,
+                isOnStage = _isLocalOnStage.value
             )
         )
+        _activePreJoinConfig.value = config.copy(
+            startAudioMuted = startMutedAudio,
+            startVideoMuted = startMutedVideo
+        )
         _activeMeeting.value = meeting
+
+        // Background automatic attendance join logging (merges fragmented reconnects per user)
+        repository.recordAttendanceJoin(
+            roomCode = meeting.roomCode,
+            channelId = meeting.channelId,
+            userId = user?.id ?: 0L,
+            userName = localName,
+            userRole = localRole
+        )
+
         val existingMessages = repository.observeChatMessages(meeting.roomCode).first()
         if (existingMessages.isEmpty()) {
+            val modeNotice = if (isStage) {
+                "تم تفعيل قاعة البث بنمط «المسرح والمستمعين» (${meeting.roomCode}) مع تسجيل الحضور التلقائي في الخلفية."
+            } else {
+                "تم تفعيل غرفة مَدَى سَدْف (${meeting.roomCode}) بجودة (${config.qualityPreset.labelAr}) مع تسجيل الحضور التلقائي."
+            }
             repository.saveChatMessage(
                 roomCode = meeting.roomCode,
                 senderName = "نظام مَدَى سَدْف",
                 senderRole = "النظام",
-                content = "تم تفعيل الغرفة ${meeting.roomCode} بجودة (${config.qualityPreset.labelAr}). يمكنك تسجيل الاجتماع وعرض الشرائح والكتب ومشاركة الملفات.",
+                content = modeNotice,
                 isLocalUser = false
             )
         }
@@ -1792,13 +1879,37 @@ class LiqaaViewModel(
         }
         viewModelScope.launch {
             val current = _activeMeeting.value
+            val user = currentUser.value
             stopActivityTimer()
+            quickCheckJob?.cancel()
+            _quickCheckSecondsRemaining.value = 0
             if (current != null) {
-                val durationSec = ((System.currentTimeMillis() - activeMeetingStartMillis) / 1000L).coerceAtLeast(1L)
+                val endedAtMillis = System.currentTimeMillis()
+                val durationSec = ((endedAtMillis - activeMeetingStartMillis) / 1000L).coerceAtLeast(1L)
+                // Record automatic leave & generate post-broadcast attendance report
+                repository.recordAttendanceLeave(current.roomCode, user?.id ?: 0L)
+                val channelName = channels.value.firstOrNull { it.id == current.channelId }?.name.orEmpty()
+                val savedAttendanceReport = repository.generateAndSaveAttendanceReport(
+                    meeting = current,
+                    channelName = channelName,
+                    startedAtMillis = activeMeetingStartMillis,
+                    endedAtMillis = endedAtMillis
+                )
+                // Auto-archive summary inside the channel's stream if launched from a Teaching Space / Channel
+                if (current.channelId > 0L) {
+                    repository.addChannelPost(
+                        channelId = current.channelId,
+                        authorName = user?.fullName ?: current.hostName,
+                        authorRole = user?.role ?: "مدرب",
+                        content = "📊 تم حفظ تقرير حضور «${current.title}» تلقائياً في مكتبة القناة — الإجمالي: ${savedAttendanceReport.totalParticipants} • حاضر: ${savedAttendanceReport.presentCount} • متوسط البقاء: ${savedAttendanceReport.averageStayMinutes} د",
+                        isSilent = true
+                    )
+                }
+
                 val msgs = activeRoomMessages.value
                 val polls = activeRoomPolls.value
                 val notes = activeRoomNotes.value
-                val attendeesCount = _liveAttendees.value.size
+                val attendeesCount = maxOf(_liveAttendees.value.size, savedAttendanceReport.totalParticipants)
                 val completedActions = notes.count { it.isActionItem && it.isCompleted }
                 val report = buildMeetingMinutesText(current, durationSec, _liveAttendees.value, polls, notes)
                 _lastMeetingRecap.value = MeetingRecap(
@@ -1810,13 +1921,16 @@ class LiqaaViewModel(
                     pollsCount = polls.size,
                     notesCount = notes.size,
                     completedActionsCount = completedActions,
-                    formattedReport = report
+                    formattedReport = report,
+                    attendanceReport = savedAttendanceReport
                 )
                 repository.updateMeetingStatus(current.roomCode, "مكتمل")
             }
             _activeMeeting.value = null
             _activeBreakoutRoom.value = null
             _presentingFile.value = null
+            _isStageBroadcastMode.value = false
+            _isLocalOnStage.value = true
             _liveAttendees.value = emptyList()
         }
     }
@@ -1900,9 +2014,11 @@ class LiqaaViewModel(
     fun addQuestion(text: String) {
         val roomCode = _activeMeeting.value?.roomCode ?: return
         val author = _activePreJoinConfig.value.displayName
+        val userId = currentUser.value?.id ?: 0L
         viewModelScope.launch {
             repository.addQuestion(roomCode, author, text)
-            _snackbarMessage.value = "تمت إضافة السؤال إلى قائمة الأسئلة والأجوبة"
+            repository.incrementAttendanceQuestion(roomCode, userId)
+            _snackbarMessage.value = "تمت إضافة السؤال إلى تبويب الأسئلة والأجوبة (Q&A)"
         }
     }
 
@@ -1991,25 +2107,135 @@ class LiqaaViewModel(
 
     fun toggleLocalHandRaised() {
         val next = !_isHandRaised.value
+        val now = System.currentTimeMillis()
         _isHandRaised.value = next
         _liveAttendees.value = _liveAttendees.value.map {
-            if (it.isLocal) it.copy(isHandRaised = next) else it
+            if (it.isLocal) it.copy(
+                isHandRaised = next,
+                handRaisedAtMillis = if (next) now else 0L
+            ) else it
         }
-        if (next) sendLiveReaction("✋")
+        if (next) {
+            sendLiveReaction("✋")
+            val roomCode = _activeMeeting.value?.roomCode
+            val userId = currentUser.value?.id ?: 0L
+            if (roomCode != null) {
+                viewModelScope.launch {
+                    repository.incrementAttendanceHandRaise(roomCode, userId)
+                }
+            }
+            _snackbarMessage.value = "تم رفع اليد وإدراج طلبك في قائمة التحدث"
+        }
+    }
+
+    fun promoteAttendeeToStage(attendeeId: String) {
+        _liveAttendees.value = _liveAttendees.value.map {
+            if (it.id == attendeeId) {
+                if (it.isLocal) _isLocalOnStage.value = true
+                it.copy(
+                    isOnStage = true,
+                    isHandRaised = false,
+                    handRaisedAtMillis = 0L,
+                    isAudioMuted = false,
+                    roleLabel = if (it.isLocal) "متحدث على المسرح (أنت)" else "متحدث على المسرح"
+                )
+            } else it
+        }
+        val target = _liveAttendees.value.firstOrNull { it.id == attendeeId }
+        if (target != null) {
+            _snackbarMessage.value = "تم تصعيد ${target.displayName} إلى المسرح"
+        }
+    }
+
+    fun demoteAttendeeToAudience(attendeeId: String) {
+        _liveAttendees.value = _liveAttendees.value.map {
+            if (it.id == attendeeId) {
+                if (it.isLocal) {
+                    _isLocalOnStage.value = false
+                    _isAudioMuted.value = true
+                    _isVideoMuted.value = true
+                }
+                it.copy(
+                    isOnStage = false,
+                    isAudioMuted = true,
+                    isVideoMuted = true,
+                    roleLabel = if (it.isLocal) "مستمع (أنت)" else "مستمع"
+                )
+            } else it
+        }
+        val target = _liveAttendees.value.firstOrNull { it.id == attendeeId }
+        if (target != null) {
+            _snackbarMessage.value = "تم إنزال ${target.displayName} إلى قائمة المستمعين بصمت"
+        }
+    }
+
+    fun muteAllAudience() {
+        _liveAttendees.value = _liveAttendees.value.map { attendee ->
+            if (!attendee.isOnStage || !attendee.isLocal) {
+                attendee.copy(isAudioMuted = true)
+            } else attendee
+        }
+        _snackbarMessage.value = "تم كتم صوت جميع المستمعين والمشاركين"
+    }
+
+    fun launchQuickAttendanceCheck(durationSeconds: Int = 30) {
+        quickCheckJob?.cancel()
+        _hasConfirmedQuickCheck.value = false
+        _quickCheckSecondsRemaining.value = durationSeconds
+        _snackbarMessage.value = "تم إطلاق تأكيد الحضور السريع لمدة $durationSeconds ثانية"
+        quickCheckJob = viewModelScope.launch {
+            while (_quickCheckSecondsRemaining.value > 0) {
+                delay(1000L)
+                _quickCheckSecondsRemaining.value = (_quickCheckSecondsRemaining.value - 1).coerceAtLeast(0)
+            }
+        }
+    }
+
+    fun confirmQuickAttendanceCheck() {
+        if (_hasConfirmedQuickCheck.value) return
+        _hasConfirmedQuickCheck.value = true
+        val roomCode = _activeMeeting.value?.roomCode ?: return
+        val userId = currentUser.value?.id ?: 0L
+        viewModelScope.launch {
+            repository.markAttendanceQuickCheckVerified(roomCode, userId)
+            sendLiveReaction("✅")
+            _snackbarMessage.value = "تم توثيق حضورك السريع بنجاح في تقرير الجلسة"
+        }
+    }
+
+    fun deleteAttendanceReport(id: Long) {
+        viewModelScope.launch {
+            repository.deleteAttendanceReport(id)
+            _snackbarMessage.value = "تم حذف تقرير الحضور"
+        }
     }
 
     fun onJitsiParticipantJoined(id: String, name: String) {
         val safeId = id.ifBlank { "p_${System.currentTimeMillis()}" }
         val current = _liveAttendees.value
+        val isStage = _isStageBroadcastMode.value
         if (current.none { it.id == safeId }) {
             _liveAttendees.value = current + AttendeeUiModel(
                 id = safeId,
                 displayName = name.ifBlank { "مشارك" },
-                roleLabel = "مشارك مباشر",
-                isLocal = false
+                roleLabel = if (isStage) "مستمع" else "مشارك مباشر",
+                isLocal = false,
+                isAudioMuted = isStage,
+                isVideoMuted = isStage,
+                isOnStage = !isStage
             )
             viewModelScope.launch {
-                val room = _activeMeeting.value?.roomCode
+                val meeting = _activeMeeting.value
+                if (meeting != null) {
+                    repository.recordAttendanceJoin(
+                        roomCode = meeting.roomCode,
+                        channelId = meeting.channelId,
+                        userId = safeId.hashCode().toLong().let { if (it < 0) -it else it }.coerceAtLeast(10_000L),
+                        userName = name.ifBlank { "مشارك" },
+                        userRole = if (isStage) "مستمع" else "مشارك"
+                    )
+                }
+                val room = meeting?.roomCode
                 emitAlert(
                     title = "انضمام مشارك جديد",
                     body = "انضم $name إلى الغرفة ${room.orEmpty()}",
@@ -2020,7 +2246,14 @@ class LiqaaViewModel(
     }
 
     fun onJitsiParticipantLeft(id: String) {
+        val roomCode = _activeMeeting.value?.roomCode
         _liveAttendees.value = _liveAttendees.value.filterNot { it.id == id }
+        if (roomCode != null) {
+            val remoteUid = id.hashCode().toLong().let { if (it < 0) -it else it }.coerceAtLeast(10_000L)
+            viewModelScope.launch {
+                repository.recordAttendanceLeave(roomCode, remoteUid)
+            }
+        }
     }
 
     fun onJitsiAudioMuteChanged(muted: Boolean) {
@@ -2905,6 +3138,13 @@ class LiqaaViewModel(
         viewModelScope.launch {
             repository.updateUserPrivacy(user, phone, lastSeen, calls, groups)
             _snackbarMessage.value = "تم تحديث إعدادات الخصوصية والوصول"
+        }
+    }
+
+    fun updateMessagingAndStoriesPrivacy(messagesVisibility: String, storiesVisibility: String) {
+        viewModelScope.launch {
+            repository.updateMessagesAndStoriesPrivacy(messagesVisibility, storiesVisibility)
+            _snackbarMessage.value = "تم تحديث خصوصية المراسلة والحالات اليومية"
         }
     }
 

@@ -511,19 +511,19 @@ private fun CleanLibraryFileCard(
 @Composable
 internal fun CreateChannelDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, Boolean, Boolean, Int, String) -> Unit
+    onConfirm: (String, String, String, Boolean, Boolean, Int, String, String, String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("التدريب") }
-    var folderTag by remember { mutableStateOf("التدريب") }
+    var handle by remember { mutableStateOf("") }
+    var spaceType by remember { mutableStateOf("قناة تدريس") }
     var isPrivate by remember { mutableStateOf(false) }
-    var isBroadcastOnly by remember { mutableStateOf(false) }
+    var isBroadcastOnly by remember { mutableStateOf(true) }
     var slowModeSeconds by remember { mutableIntStateOf(0) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إنشاء قناة جديدة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+        title = { Text("إنشاء قناة أو مساحة تدريس", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -532,8 +532,17 @@ internal fun CreateChannelDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("اسم القناة") },
-                    placeholder = { Text("مثال: دورة تطوير المهارات") },
+                    label = { Text("اسم القناة أو المساحة") },
+                    placeholder = { Text("مثال: دفعة التدريب الأولى") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = handle,
+                    onValueChange = { handle = it.replace(" ", "").lowercase() },
+                    label = { Text("المعرّف العام (@handle) — اختياري") },
+                    placeholder = { Text("madasadaf_course1") },
+                    prefix = { Text("@") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -544,16 +553,16 @@ internal fun CreateChannelDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("التصنيف", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("نوع المساحة", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("البث", "التدريب", "الفرق", "المكتبة").forEach { f ->
+                    listOf("قناة تدريس", "مجموعة نقاش", "عامة").forEach { type ->
                         FilterChip(
-                            selected = folderTag == f,
+                            selected = spaceType == type,
                             onClick = {
-                                folderTag = f
-                                category = f
+                                spaceType = type
+                                isBroadcastOnly = (type == "قناة تدريس")
                             },
-                            label = { Text(f) }
+                            label = { Text(type) }
                         )
                     }
                 }
@@ -562,7 +571,7 @@ internal fun CreateChannelDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("قناة بث فقط (النشر للمشرفين)", style = MaterialTheme.typography.bodySmall)
+                    Text("قناة بث رسمية (النشر للأستاذ والمشرفين)", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = isBroadcastOnly, onCheckedChange = { isBroadcastOnly = it })
                 }
                 Row(
@@ -570,10 +579,10 @@ internal fun CreateChannelDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("قناة خاصة بدعوة", style = MaterialTheme.typography.bodySmall)
+                    Text("مساحة خاصة بدعوة مشفّرة", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = isPrivate, onCheckedChange = { isPrivate = it })
                 }
-                Text("الوضع البطيء", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text("الوضع البطيء (Slowmode)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0 to "إيقاف", 10 to "10ث", 30 to "30ث", 60 to "60ث").forEach { (sec, lbl) ->
                         FilterChip(selected = slowModeSeconds == sec, onClick = { slowModeSeconds = sec }, label = { Text(lbl) })
@@ -583,7 +592,14 @@ internal fun CreateChannelDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(name, desc, category, isPrivate, isBroadcastOnly, slowModeSeconds, folderTag) },
+                onClick = {
+                    val cat = when (spaceType) {
+                        "قناة تدريس" -> "تدريب"
+                        "مجموعة نقاش" -> "فريق"
+                        else -> "عام"
+                    }
+                    onConfirm(name, desc, cat, isPrivate, isBroadcastOnly, slowModeSeconds, spaceType, handle, spaceType)
+                },
                 enabled = name.isNotBlank()
             ) { Text("إنشاء") }
         },

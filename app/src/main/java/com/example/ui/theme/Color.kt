@@ -2,16 +2,16 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Palette 1: Deep Emerald Teal (Default)
-val EmeraldPrimaryLight = Color(0xFF0B6E5C)
+// Palette 1: Deep Emerald (Unified Mada Sadaf Identity — #0F5132)
+val EmeraldPrimaryLight = Color(0xFF0F5132)
 val OnEmeraldPrimaryLight = Color(0xFFFFFFFF)
-val EmeraldContainerLight = Color(0xFFC5F2E6)
-val OnEmeraldContainerLight = Color(0xFF00211A)
+val EmeraldContainerLight = Color(0xFFD1F2E2)
+val OnEmeraldContainerLight = Color(0xFF042616)
 
-val EmeraldPrimaryDark = Color(0xFF56DFC4)
-val OnEmeraldPrimaryDark = Color(0xFF00382D)
-val EmeraldContainerDark = Color(0xFF005142)
-val OnEmeraldContainerDark = Color(0xFFC5F2E6)
+val EmeraldPrimaryDark = Color(0xFF56DFB0)
+val OnEmeraldPrimaryDark = Color(0xFF003823)
+val EmeraldContainerDark = Color(0xFF0A472B)
+val OnEmeraldContainerDark = Color(0xFFD1F2E2)
 
 // Palette 2: Ocean Blue
 val OceanPrimaryLight = Color(0xFF006494)
@@ -67,16 +67,16 @@ val OnSapphireTertiaryDark = Color(0xFF003355)
 val SapphireContainerDark = Color(0xFF074973)
 val OnSapphireTertiaryContainerDark = Color(0xFFD2E8FF)
 
-// Light Surfaces — Crisp Alabaster Sage
-val BackgroundLight = Color(0xFFF4F7F6)
+// Light Surfaces — Calm Clean Slate (#F8FAFC) & High-Contrast Ink (#0F172A)
+val BackgroundLight = Color(0xFFF8FAFC)
 val SurfaceLight = Color(0xFFFFFFFF)
-val SurfaceVariantLight = Color(0xFFE4ECE9)
-val SurfaceContainerLowLight = Color(0xFFF8FBFA)
-val SurfaceContainerHighLight = Color(0xFFEDF3F1)
-val OnSurfaceLight = Color(0xFF101C19)
-val OnSurfaceVariantLight = Color(0xFF43544F)
-val OutlineLight = Color(0xFF72837E)
-val OutlineVariantLight = Color(0xFFC8D6D1)
+val SurfaceVariantLight = Color(0xFFE8EFF2)
+val SurfaceContainerLowLight = Color(0xFFFDFEFE)
+val SurfaceContainerHighLight = Color(0xFFF1F5F9)
+val OnSurfaceLight = Color(0xFF0F172A)
+val OnSurfaceVariantLight = Color(0xFF475569)
+val OutlineLight = Color(0xFF94A3B8)
+val OutlineVariantLight = Color(0xFFE2E8F0)
 
 // Dark Surfaces — Deep Obsidian Emerald
 val BackgroundDark = Color(0xFF0B1311)

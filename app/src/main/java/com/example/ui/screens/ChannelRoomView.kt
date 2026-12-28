@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,16 +89,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.data.local.AttendanceReportEntity
 import com.example.data.local.ChannelEntity
 import com.example.data.local.ChannelPostEntity
 import com.example.data.local.LibraryFileEntity
 import com.example.data.local.PostCommentEntity
 import com.example.data.local.UserEntity
+import com.example.ui.components.AttendanceReportCard
 import com.example.ui.components.copyTextToClipboard
 import com.example.ui.components.formatArabicDateTime
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import com.example.ui.components.ForwardMessageDialog
@@ -115,6 +120,7 @@ internal fun ChannelRoomView(
     posts: List<ChannelPostEntity>,
     postComments: List<PostCommentEntity> = emptyList(),
     libraryFiles: List<LibraryFileEntity>,
+    attendanceReports: List<AttendanceReportEntity> = emptyList(),
     playingVoicePostId: Long?,
     isRecordingVoiceNote: Boolean,
     voiceNoteElapsedSec: Long,
@@ -137,6 +143,7 @@ internal fun ChannelRoomView(
     onDeletePost: (ChannelPostEntity) -> Unit,
     onBookmarkPost: (ChannelPostEntity, String) -> Unit,
     onReportPost: (ChannelPostEntity, String) -> Unit = { _, _ -> },
+    onDeleteAttendanceReport: (Long) -> Unit = {},
     forwardRecipients: List<UserEntity> = emptyList(),
     onForwardPostToPeer: (ChannelPostEntity, String, UserEntity) -> Unit = { _, _, _ -> },
     onJoinRoomCode: (String) -> Unit,
@@ -144,6 +151,7 @@ internal fun ChannelRoomView(
     onMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    var spaceSubTab by remember(channel.id) { mutableIntStateOf(0) } // 0=الدروس والنقاش, 1=ملفات المساحة, 2=تقارير الحضور
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -246,11 +254,12 @@ internal fun ChannelRoomView(
                                 overflow = TextOverflow.Ellipsis
                             )
                             val subtitle = buildString {
-                                append(if (channel.isBroadcastOnly) "قناة بث" else "قناة نقاش")
-                                append(" • ")
-                                append("${posts.size} رسالة")
+                                if (channel.handle.isNotBlank()) {
+                                    append("@${channel.handle} • ")
+                                }
+                                append(channel.spaceType.ifBlank { if (channel.isBroadcastOnly) "قناة تدريس" else "مجموعة نقاش" })
                                 if (channel.slowModeSeconds > 0) {
-                                    append(" • وضع بطيء ${channel.slowModeSeconds}ث")
+                                    append(" • بطيء ${channel.slowModeSeconds}ث")
                                 }
                             }
                             Text(
@@ -381,7 +390,177 @@ internal fun ChannelRoomView(
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // Clean 3-Subtab Teaching Space Organizer (Lessons/Chat | Space Files | Attendance Reports)
+                val channelFiles = remember(libraryFiles, channel.id) {
+                    libraryFiles.filter { it.channelId == channel.id }
+                }
+                PrimaryTabRow(selectedTabIndex = spaceSubTab) {
+                    Tab(
+                        selected = spaceSubTab == 0,
+                        onClick = { spaceSubTab = 0 },
+                        text = {
+                            Text(
+                                if (channel.isBroadcastOnly) "الدروس (${posts.size})" else "النقاش (${posts.size})",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                    Tab(
+                        selected = spaceSubTab == 1,
+                        onClick = { spaceSubTab = 1 },
+                        text = {
+                            Text(
+                                "المكتبة (${channelFiles.size})",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                    Tab(
+                        selected = spaceSubTab == 2,
+                        onClick = { spaceSubTab = 2 },
+                        text = {
+                            Text(
+                                "الحضور (${attendanceReports.size})",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                }
             }
+        }
+
+        if (spaceSubTab == 1) {
+            val channelFiles = remember(libraryFiles, channel.id) {
+                libraryFiles.filter { it.channelId == channel.id }
+            }
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (channelFiles.isEmpty()) {
+                    item {
+                        Text(
+                            text = "لا توجد ملفات أو شرائح محفوظة في هذه المساحة بعد. ارفع ملفاً من شريط الإرسال أو أنشئ شرائح PDF.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                } else {
+                    items(channelFiles, key = { it.id }) { file ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp),
+                            tonalElevation = 1.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenAttachedFile(file) }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Default.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(file.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${file.fileType} • ${file.uploadedBy}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        if (spaceSubTab == 2) {
+            val canViewReports = currentUser != null &&
+                (currentUser.role == "مدير" ||
+                    currentUser.role == "مشرف" ||
+                    currentUser.role == "مدرب" ||
+                    currentUser.canBroadcastChannels)
+            val visibleReports = remember(currentUser, attendanceReports) {
+                com.example.meeting.RolePermissionPolicy.filterVisibleAttendanceReports(currentUser, attendanceReports)
+            }
+            val personalHistory = remember(currentUser, attendanceReports) {
+                com.example.meeting.RolePermissionPolicy.extractPersonalAttendanceHistory(currentUser, attendanceReports)
+            }
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!canViewReports) {
+                    item {
+                        Text(
+                            text = if (personalHistory.isEmpty()) {
+                                "تقارير الحضور التفصيلية محفوظة للأساتذة والمشرفين. سيظهر هنا سجل حضورك الشخصي فور مشاركتك في أي بث."
+                            } else {
+                                "سجل حضورك الشخصي في هذه المساحة (${personalHistory.size}):"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                        )
+                    }
+                    items(personalHistory, key = { "ch_personal_${it.reportId}" }) { entry ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(entry.meetingTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${entry.activeMinutes} دقيقة (${entry.presencePercent}%)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(entry.statusLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                } else if (visibleReports.isEmpty()) {
+                    item {
+                        Text(
+                            text = "لا توجد تقارير حضور محفوظة لهذه المساحة بعد. سيُحفظ تقرير كل بث مباشر تلقائياً هنا فور انتهائه.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                } else {
+                    items(visibleReports, key = { it.id }) { report ->
+                        AttendanceReportCard(
+                            report = report,
+                            canDelete = canModerate,
+                            onDelete = { onDeleteAttendanceReport(report.id) },
+                            onMessage = onMessage
+                        )
+                    }
+                }
+            }
+            return
         }
 
         // 2. Slim, Compact Pinned Message Strip (only if pinned posts exist)
